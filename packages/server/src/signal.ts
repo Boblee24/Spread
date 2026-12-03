@@ -4,6 +4,7 @@ import { signId, signerAddress } from "./signer.js";
 
 const MAX_AGE_MS = 60_000; // stale quotes get no signal
 const MAX_SANE_BPS = 2_000; // >20% apart = broken quote, not a real gap
+export const HORIZON_MIN = 15; // the scorer checks whether the gap closed after this long
 
 export type Signal = {
   id: string;
@@ -14,12 +15,13 @@ export type Signal = {
   direction: "saucerswap-rich" | "saucerswap-cheap" | "flat";
   saucerswapDepthUsd: number | null;
   confidence: number; // 0..1
+  horizonMinutes: number;
   createdAt: string;
   signer: string; // EVM address of the Spread account
   signature: string; // EIP-191 signature over the id (sha256 of the body JSON)
 };
 
-export async function computeSignal(pair: Pair): Promise<Signal> {
+export async function computeSignal(pair: Pair, opts: { sign?: boolean } = {}): Promise<Signal> {
   const [ss, uni] = await Promise.all([saucerswapQuote(pair), uniswapQuote(pair)]);
   const now = Date.now();
   if (now - ss.at > MAX_AGE_MS || now - uni.at > MAX_AGE_MS) throw new Error("stale quote");
@@ -37,10 +39,11 @@ export async function computeSignal(pair: Pair): Promise<Signal> {
     // Confidence falls as the gap nears the sanity limit and as the SaucerSwap pool gets thin
     // (full weight at $250k+ of depth, since that side is the shallow one).
     confidence: Math.round((1 - Math.abs(bps) / MAX_SANE_BPS) * Math.min(1, (ss.depthUsd ?? 0) / 250_000) * 100) / 100,
+    horizonMinutes: HORIZON_MIN,
     createdAt: new Date(now).toISOString(),
   };
   const id = `0x${createHash("sha256").update(JSON.stringify(body)).digest("hex")}` as const;
-  return { id, ...body, signer: signerAddress, signature: await signId(id) };
+  return { id, ...body, signer: signerAddress, signature: opts.sign === false ? "" : await signId(id) };
 }
 
 export const pairs = Object.keys(PAIRS) as Pair[];

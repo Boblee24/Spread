@@ -8,6 +8,7 @@ import type { Pair } from "./prices.js";
 import { signerAddress } from "./signer.js";
 import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
+import { hitRate, scoreDue } from "./scorer.js";
 
 // The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
 
@@ -73,7 +74,7 @@ app.get("/", (c) =>
     name: "Spread",
     about: "Sells signed cross-venue price-divergence signals to agents over x402 on Hedera.",
     paid: { "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})` },
-    free: ["GET /track-record", "GET /health"],
+    free: ["GET /track-record", "GET /health", "POST /score"],
     pairs,
     payTo: PAY_TO,
     signer: signerAddress,
@@ -86,7 +87,9 @@ app.get("/", (c) =>
 app.get("/health", (c) => c.json({ ok: true }));
 
 app.get("/track-record", async (c) => {
-  const [ledger, signals] = await Promise.all([readTopic("ledger", 100), readTopic("signals", 100)]);
+  // Score anything that came due, so the record is current whenever someone looks.
+  await scoreDue().catch((e) => console.error("score:", (e as Error).message));
+  const [ledger, signals, score] = await Promise.all([readTopic("ledger", 100), readTopic("signals", 100), hitRate()]);
   const revenue = ledger.filter((m) => m.body.kind === "revenue");
   const outside = revenue.filter((m) => !m.body.internal && !OWN_ACCOUNTS.has(String(m.body.from)));
   return c.json({
@@ -94,10 +97,15 @@ app.get("/track-record", async (c) => {
     outsideSales: outside.length,
     outsideBuyers: [...new Set(outside.map((m) => m.body.from))],
     signalsPublished: signals.length,
+    score,
     recentSales: revenue.slice(0, 20).map((m) => ({ at: m.at, from: m.body.from, internal: Boolean(m.body.internal), tx: m.body.tx })),
     topics: Object.fromEntries(Object.entries(topics).map(([k, id]) => [k, { id, hashscan: hashscan(`topic/${id}`) }])),
   });
 });
+
+// Scores signals whose horizon has passed and posts outcomes to HCS. Called by the GitHub
+// Action every 15 minutes; safe to call by anyone (it only scores what's due).
+app.post("/score", async (c) => c.json({ scored: await scoreDue() }));
 
 app.use(paymentMiddlewareFromHTTPServer(httpServer));
 
@@ -105,7 +113,7 @@ app.get("/signal/divergence", async (c) => {
   const q = c.req.query("pair");
   const list = (q ? [q] : pairs) as Pair[];
   if (list.some((p) => !pairs.includes(p))) return c.json({ error: `pair must be one of ${pairs.join(", ")}` }, 400);
-  const results = await Promise.allSettled(list.map(computeSignal));
+  const results = await Promise.allSettled(list.map((p) => computeSignal(p)));
   const code = c.req.header("x-spread-trial");
   const trial = code && TRIAL_CODES.has(code) ? hashCode(code) : undefined;
   await Promise.all(
