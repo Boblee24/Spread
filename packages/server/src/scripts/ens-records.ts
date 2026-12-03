@@ -5,11 +5,9 @@ import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, encodeFunctionData, http, parseAbi, parseEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
-import { dnsEncode, ENS_NAME, erc7930, evmCoinType } from "../ens.js";
+import { dnsEncode, ENS_NAME, erc7930, evmCoinType, LIVE_KEYS } from "../ens.js";
 import { AGENT_ID, BASE_URL, IDENTITY_REGISTRY, REGISTRATION_PATH } from "../erc8004.js";
 import { signerAddress } from "../signer.js";
-
-export const LIVE_KEYS = ["price", "hit-rate", "signals-scored", "sales", "updated-at"];
 
 const state = JSON.parse(readFileSync(new URL("../../ens.sepolia.json", import.meta.url), "utf8"));
 const resolver = state.resolver as `0x${string}`;

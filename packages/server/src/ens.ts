@@ -3,6 +3,7 @@ import { toHex } from "viem";
 // Spread's ENS identity on Sepolia (ENSv2). Addresses from docs.ens.domains/learn/deployments
 // (ensdomains/contracts-v2, Sepolia). setup: scripts/ens-setup.ts; results: ens.sepolia.json.
 export const ENS_NAME = "spread.eth";
+export const ENS_RESOLVER = "0xf65151E57c93712AbB6623d7083c90AE89944F21"; // spread.eth's Permissioned Resolver (ens.sepolia.json)
 export const ENSV2_SEPOLIA = {
   ethRegistrar: "0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3",
   ethRegistry: "0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4",
@@ -10,6 +11,9 @@ export const ENSV2_SEPOLIA = {
   verifiableFactory: "0xda70306c98e97ece36f997a21368e53298572991",
   mockUsdc: "0x240b0316df57887dbbe58b586508b19e633a14aa",
 } as const;
+
+// Text records the agent key may update itself (granted per key in scripts/ens-records.ts).
+export const LIVE_KEYS = ["price", "hit-rate", "signals-scored", "sales", "updated-at"];
 
 // PermissionedResolverLib roles. Admin bits (<< 128) let the holder grant that role to others.
 export const ROLE = {

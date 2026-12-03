@@ -1,6 +1,7 @@
 import { topics } from "./hcs.js";
 import { signerAddress } from "./signer.js";
 import { pairs } from "./signal.js";
+import { ENS_NAME } from "./ens.js";
 
 // ERC-8004 identity: Spread is agent AGENT_ID in the IdentityRegistry on Hedera testnet (chain 296).
 // The token URI points at /.well-known/agent-registration.json, served by app.ts from this file.
@@ -20,6 +21,7 @@ export function registration(payTo: string, priceTinybar: string) {
       { name: "web", endpoint: `${BASE_URL}/` },
       { name: "x402", endpoint: `${BASE_URL}/signal/divergence`, network: "hedera:testnet", payTo, asset: "HBAR", amount: priceTinybar },
       { name: "track-record", endpoint: `${BASE_URL}/track-record` },
+      { name: "ENS", endpoint: ENS_NAME, chain: "sepolia" },
     ],
     x402Support: true,
     active: true,

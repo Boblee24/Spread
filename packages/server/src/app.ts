@@ -10,6 +10,8 @@ import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { hitRate, scoreDue } from "./scorer.js";
 import { AGENT_ID, CHAIN_ID, IDENTITY_REGISTRY, REGISTRATION_PATH, registration } from "./erc8004.js";
+import { ENS_NAME } from "./ens.js";
+import { syncEns } from "./ens-sync.js";
 
 // The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
 
@@ -82,6 +84,7 @@ app.get("/", (c) =>
     verify:
       "id = sha256(JSON of the signal minus id/signer/signature); signature = EIP-191 personal_sign over the id bytes, by signer (the EVM address of payTo).",
     hcsTopics: topics,
+    ens: { name: ENS_NAME, chain: "sepolia", app: `https://sepolia.app.ens.domains/${ENS_NAME}` },
     erc8004: { agentId: AGENT_ID, registry: `eip155:${CHAIN_ID}:${IDENTITY_REGISTRY}`, card: REGISTRATION_PATH },
   }),
 );
@@ -109,7 +112,16 @@ app.get("/track-record", async (c) => {
 
 // Scores signals whose horizon has passed and posts outcomes to HCS. Called by the GitHub
 // Action every 15 minutes; safe to call by anyone (it only scores what's due).
-app.post("/score", async (c) => c.json({ scored: await scoreDue() }));
+app.post("/score", async (c) => {
+  const scored = await scoreDue();
+  // Then refresh spread.eth's live stats (at most hourly; failures don't block scoring).
+  const ens = await Promise.all([hitRate(), readTopic("ledger", 100)])
+    .then(([score, ledger]) =>
+      syncEns({ price: `${Number(PRICE) / 1e8} HBAR`, hitRate: score.hitRate, scored: score.scored, sales: ledger.filter((m) => m.body.kind === "revenue").length }),
+    )
+    .catch((e) => ({ error: String((e as Error).message).slice(0, 200) }));
+  return c.json({ scored, ens });
+});
 
 app.use(paymentMiddlewareFromHTTPServer(httpServer));
 
