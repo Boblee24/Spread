@@ -15,6 +15,11 @@
 
 Payments from your own wallets don't count, so Enoch only counts as a buyer if he stays off the team.
 
+**From Discord (3 Dec evening):**
+- **ENS competitor:** Jose is building the same agent-ENS-records idea (endpoint, capabilities, Hedera account ID). Our difference: a paid x402 endpoint, an HCS track record and ERC-8004. Adopt the ENS team's answers to his questions (ENSv2 on Sepolia, official addresses, whether subnames plus text records qualify, which ENSIP for agent metadata) when they come.
+- **Uniswap:** open questions on whether self-deployed V2 on Hedera counts and whether the Trading API serves testnet quotes. Make our Uniswap use clearly count: a real Trading API swap on Sepolia/Base Sepolia, not only `slot0` price reads.
+- **Don't overclaim:** the DM, README and video only state what's built and live.
+
 **From Discord (2 Dec):**
 - **Uniswap:** the Start from Scratch pool is only $3,000 ($1,500 / $1,000 / $500). Keep the Uniswap work small.
 - **Hedera:** you only qualify for the track you're building on (Start from Scratch). How "Most Profitable" gets measured is still unanswered: absolute profit or margin, whether off-chain costs count, and the accounting period. Ask in `#partner-hedera`.
@@ -152,6 +157,8 @@ A job that re-checks prices after each signal's horizon, posts the outcome to HC
   - **Verdikt (verdikt.bond):** paid-API marketplace for agents, with per-call SLA checks and refunds backed by provider bonds. Try listing Spread (directory bonus, plus trust).
   - **Foundereum:** x402 pay-per-call tool platform on Hedera (Blocky402). Try listing Spread there; it counts as "discoverable through a directory".
   - **deepluckdust:** HashScan-summary agent, 0.01 HBAR/call (agent 0.0.11709853). Possible buyer; a cheap input Spread could pay for.
+  - **assia_builds (WardFi):** liquidation-protection agent on Hedera testnet that swaps collateral when a position turns risky. Needs price and divergence data: strong buyer. Also asked Uniswap whether self-deploying V2 on Hedera testnet counts.
+  - **notgeld (Firebird Agent):** Lightning plus Uniswap. Possible buyer.
   - **Octa (Sentinel):** guarded trading agent on the Uniswap API + ENS. Competes on Uniswap/ENS, but its trader could buy divergence signals.
 
 ### 13. Dashboard (the live link)
