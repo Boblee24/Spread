@@ -1,0 +1,124 @@
+import { Hono } from "hono";
+import { HTTPFacilitatorClient } from "@x402/core/server";
+import { paymentMiddlewareFromHTTPServer, x402HTTPResourceServer, x402ResourceServer } from "@x402/hono";
+import { ExactHederaScheme } from "@x402/hedera/exact/server";
+import type { Network } from "@x402/core/types";
+import { computeSignal, pairs } from "./signal.js";
+import type { Pair } from "./prices.js";
+import { signerAddress } from "./signer.js";
+import { hashCode, publish, readTopic, topics } from "./hcs.js";
+import { hashscan } from "./hedera.js";
+
+// The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
+
+const NETWORK = (process.env.X402_NETWORK || "hedera:testnet") as Network;
+const PAY_TO = must("HEDERA_ACCOUNT_ID");
+const PRICE = process.env.PRICE_TINYBAR || "1000000"; // 0.01 HBAR
+const FACILITATOR_URL = process.env.FACILITATOR_URL || "https://api.testnet.blocky402.com";
+
+// Accounts the team controls (test buyers). Their payments are logged but marked internal.
+const OWN_ACCOUNTS = new Set(
+  [PAY_TO, ...(process.env.OWN_ACCOUNTS || process.env.BUYER_ACCOUNT_ID || "").split(",")].map((s) => s.trim()).filter(Boolean),
+);
+
+// One-time codes for a free first call (header: X-Spread-Trial). Use is recorded on the signals
+// topic as a hash of the code, so a code works once across every server instance.
+const TRIAL_CODES = new Set((process.env.TRIAL_CODES || "").split(",").map((s) => s.trim()).filter(Boolean));
+
+async function trialAlreadyUsed(code: string): Promise<boolean> {
+  const h = hashCode(code);
+  const msgs = await readTopic("signals", 100);
+  return msgs.some((m) => m.body.trial === h);
+}
+
+const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: FACILITATOR_URL }))
+  .register(NETWORK, new ExactHederaScheme())
+  .onAfterSettle(async ({ result }) => {
+    if (!result.success) return;
+    const internal = OWN_ACCOUNTS.has(String(result.payer));
+    console.log(`sale: ${PRICE} tinybar from ${result.payer}${internal ? " (internal)" : ""} tx ${result.transaction}`);
+    await publish("ledger", {
+      kind: "revenue",
+      asset: "HBAR",
+      tinybar: PRICE,
+      from: result.payer,
+      internal,
+      tx: result.transaction,
+      product: "signal/divergence",
+    });
+  });
+
+const routes = {
+  "GET /signal/divergence": {
+    accepts: { scheme: "exact", network: NETWORK, payTo: PAY_TO, price: { asset: "0.0.0", amount: PRICE } },
+    description: "Signed cross-venue price divergence (SaucerSwap vs Uniswap) for ETH/USD and BTC/USD, in bps with confidence.",
+    mimeType: "application/json",
+    serviceName: "Spread",
+    tags: ["price", "signal", "defi", "arbitrage", "hedera"],
+  },
+};
+
+const httpServer = new x402HTTPResourceServer(resourceServer, routes).onProtectedRequest(async (ctx) => {
+  const code = ctx.adapter.getHeader("x-spread-trial");
+  if (code && TRIAL_CODES.has(code) && !(await trialAlreadyUsed(code).catch(() => true))) {
+    console.log(`trial code used: ${hashCode(code)}`);
+    return { grantAccess: true };
+  }
+});
+
+export const app = new Hono();
+
+app.get("/", (c) =>
+  c.json({
+    name: "Spread",
+    about: "Sells signed cross-venue price-divergence signals to agents over x402 on Hedera.",
+    paid: { "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})` },
+    free: ["GET /track-record", "GET /health"],
+    pairs,
+    payTo: PAY_TO,
+    signer: signerAddress,
+    verify:
+      "id = sha256(JSON of the signal minus id/signer/signature); signature = EIP-191 personal_sign over the id bytes, by signer (the EVM address of payTo).",
+    hcsTopics: topics,
+  }),
+);
+
+app.get("/health", (c) => c.json({ ok: true }));
+
+app.get("/track-record", async (c) => {
+  const [ledger, signals] = await Promise.all([readTopic("ledger", 100), readTopic("signals", 100)]);
+  const revenue = ledger.filter((m) => m.body.kind === "revenue");
+  const outside = revenue.filter((m) => !m.body.internal && !OWN_ACCOUNTS.has(String(m.body.from)));
+  return c.json({
+    sales: revenue.length,
+    outsideSales: outside.length,
+    outsideBuyers: [...new Set(outside.map((m) => m.body.from))],
+    signalsPublished: signals.length,
+    recentSales: revenue.slice(0, 20).map((m) => ({ at: m.at, from: m.body.from, internal: Boolean(m.body.internal), tx: m.body.tx })),
+    topics: Object.fromEntries(Object.entries(topics).map(([k, id]) => [k, { id, hashscan: hashscan(`topic/${id}`) }])),
+  });
+});
+
+app.use(paymentMiddlewareFromHTTPServer(httpServer));
+
+app.get("/signal/divergence", async (c) => {
+  const q = c.req.query("pair");
+  const list = (q ? [q] : pairs) as Pair[];
+  if (list.some((p) => !pairs.includes(p))) return c.json({ error: `pair must be one of ${pairs.join(", ")}` }, 400);
+  const results = await Promise.allSettled(list.map(computeSignal));
+  const code = c.req.header("x-spread-trial");
+  const trial = code && TRIAL_CODES.has(code) ? hashCode(code) : undefined;
+  await Promise.all(
+    results.flatMap((r) => (r.status === "fulfilled" ? [publish("signals", { kind: trial ? "trial" : "sold", ...(trial ? { trial } : {}), ...r.value })] : [])),
+  );
+  return c.json({
+    signals: results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
+    refused: results.flatMap((r, i) => (r.status === "rejected" ? [{ pair: list[i], reason: String(r.reason?.message ?? r.reason) }] : [])),
+  });
+});
+
+function must(name: string): string {
+  const v = process.env[name];
+  if (!v || v.includes("xxxxx")) throw new Error(`Set ${name} in .env`);
+  return v;
+}
