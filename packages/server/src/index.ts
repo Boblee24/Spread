@@ -8,11 +8,16 @@ import { computeSignal, pairs } from "./signal.js";
 import type { Pair } from "./prices.js";
 import { recordSale, sales } from "./sales.js";
 import { signerAddress } from "./signer.js";
+import { publish, topics } from "./hcs.js";
+import { hashscan } from "./hedera.js";
 
 const NETWORK = (process.env.X402_NETWORK || "hedera:testnet") as Network;
 const PAY_TO = must("HEDERA_ACCOUNT_ID");
 const PRICE = process.env.PRICE_TINYBAR || "1000000"; // 0.01 HBAR
 const FACILITATOR_URL = process.env.FACILITATOR_URL || "https://api.testnet.blocky402.com";
+
+// Accounts the team controls (test buyers). Their payments are logged but marked internal.
+const OWN_ACCOUNTS = new Set([PAY_TO, ...(process.env.OWN_ACCOUNTS || process.env.BUYER_ACCOUNT_ID || "").split(",")].map((s) => s.trim()).filter(Boolean));
 
 // One-time codes for a free first call (header: X-Spread-Trial).
 const trialCodes = new Set((process.env.TRIAL_CODES || "").split(",").map((s) => s.trim()).filter(Boolean));
@@ -20,7 +25,11 @@ const trialCodes = new Set((process.env.TRIAL_CODES || "").split(",").map((s) =>
 const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: FACILITATOR_URL }))
   .register(NETWORK, new ExactHederaScheme())
   .onAfterSettle(async ({ result }) => {
-    if (result.success) recordSale({ payer: result.payer, tx: result.transaction, network: result.network, amount: PRICE });
+    if (!result.success) return;
+    recordSale({ payer: result.payer, tx: result.transaction, network: result.network, amount: PRICE });
+    // Our own test wallets are flagged so they're never counted as outside revenue.
+    const internal = OWN_ACCOUNTS.has(String(result.payer));
+    void publish("ledger", { kind: "revenue", asset: "HBAR", tinybar: PRICE, from: result.payer, internal, tx: result.transaction, product: "signal/divergence" });
   });
 
 const routes = {
@@ -49,6 +58,7 @@ app.get("/", (c) =>
     about: "Sells signed cross-venue price-divergence signals to agents over x402 on Hedera.",
     paid: { "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})` },
     free: ["GET /track-record", "GET /health"],
+    hcsTopics: topics,
     pairs,
     payTo: PAY_TO,
     signer: signerAddress,
@@ -56,7 +66,13 @@ app.get("/", (c) =>
   }),
 );
 app.get("/health", (c) => c.json({ ok: true }));
-app.get("/track-record", (c) => c.json({ sales: sales().length, recent: sales().slice(-20) }));
+app.get("/track-record", (c) =>
+  c.json({
+    sales: sales().length,
+    recent: sales().slice(-20),
+    topics: Object.fromEntries(Object.entries(topics).map(([k, id]) => [k, { id, hashscan: hashscan(`topic/${id}`) }])),
+  }),
+);
 
 app.use(paymentMiddlewareFromHTTPServer(httpServer));
 
@@ -65,6 +81,8 @@ app.get("/signal/divergence", async (c) => {
   const list = (q ? [q] : pairs) as Pair[];
   if (list.some((p) => !pairs.includes(p))) return c.json({ error: `pair must be one of ${pairs.join(", ")}` }, 400);
   const results = await Promise.allSettled(list.map(computeSignal));
+  const trial = Boolean(c.req.header("x-spread-trial"));
+  for (const r of results) if (r.status === "fulfilled") void publish("signals", { kind: trial ? "trial" : "sold", ...r.value });
   return c.json({
     signals: results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
     refused: results.flatMap((r, i) => (r.status === "rejected" ? [{ pair: list[i], reason: String(r.reason?.message ?? r.reason) }] : [])),
