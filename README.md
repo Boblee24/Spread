@@ -61,6 +61,24 @@ Spread is **agent #216** in the ERC-8004 IdentityRegistry on Hedera testnet (`ei
 npx tsx --env-file=.env packages/server/src/scripts/check-agent.ts   # owner and token URI, read on-chain
 ```
 
+## Name (ENS)
+
+Spread is **[`spread.eth`](https://sepolia.app.ens.domains/spread.eth)** on ENSv2 (Sepolia), with its own Permissioned Resolver. The records tell another agent how to find, pay and check it:
+
+| Record | Value |
+|---|---|
+| address (ETH and Hedera EVM, chain 296) | `0xb33D…A998`, the key that signs every signal |
+| `agent-context`, `agent-endpoint[web]` (ENSIP-26) | what Spread sells and where |
+| `agent-registration[<ERC-7930 of the Hedera registry>][216]` (ENSIP-25) | links the name to ERC-8004 agent #216 |
+| `x402-endpoint`, `price`, `hedera-account` | the paid endpoint, its price and Spread's Hedera account |
+| `hit-rate`, `signals-scored`, `sales`, `updated-at` | live stats, written by Spread itself |
+
+The owner wallet granted the agent key `setText` on those four live-stat keys and nothing else (ENSv2 role-based access). Spread updates them about once an hour when `POST /score` runs.
+
+```bash
+npx tsx --env-file=.env packages/server/src/scripts/ens-resolve.ts   # read spread.eth like any client
+```
+
 ## Track record
 
 Every sold signal is scored 15 minutes later: a **hit** means at least half of the gap closed (or it flipped). Only gaps bigger than the round-trip pool fees are scored (ETH 20 bps, BTC 45 bps; each signal carries `costBps` and `tradeable`). Smaller gaps can't be traded away, so they make no claim to close. Outcomes go to the HCS outcomes topic, and `GET /track-record` shows the hit rate, sales and outside buyers, all read from HCS. A GitHub Action calls `POST /score` every 10 minutes.
@@ -92,4 +110,4 @@ Prices and payments are on testnet for the hackathon; the signal reads real main
 
 ## Status
 
-Work in progress during the hackathon. Live: paid endpoint, signing, HCS ledger, scorer, ERC-8004 identity. Next: ENS identity, trader, Uniswap treasury. See [PLAN.md](PLAN.md).
+Work in progress during the hackathon. Live: paid endpoint, signing, HCS ledger, scorer, ERC-8004 identity, ENS name with self-updated stats. Next: trader, Uniswap treasury. See [PLAN.md](PLAN.md).
