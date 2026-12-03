@@ -1,0 +1,44 @@
+import { createHash } from "node:crypto";
+import { PAIRS, type Pair, saucerswapQuote, uniswapQuote } from "./prices.js";
+
+const MAX_AGE_MS = 60_000; // stale quotes get no signal
+const MAX_SANE_BPS = 2_000; // >20% apart = broken quote, not a real gap
+
+export type Signal = {
+  id: string;
+  pair: Pair;
+  saucerswap: number;
+  uniswap: number;
+  divergenceBps: number; // (saucerswap - uniswap) / uniswap
+  direction: "saucerswap-rich" | "saucerswap-cheap" | "flat";
+  confidence: number; // 0..1
+  createdAt: string;
+};
+
+export async function computeSignal(pair: Pair): Promise<Signal> {
+  const [ss, uni] = await Promise.all([saucerswapQuote(pair), uniswapQuote(pair)]);
+  const now = Date.now();
+  if (now - ss.at > MAX_AGE_MS || now - uni.at > MAX_AGE_MS) throw new Error("stale quote");
+
+  const bps = ((ss.usd - uni.usd) / uni.usd) * 10_000;
+  if (Math.abs(bps) > MAX_SANE_BPS) throw new Error(`refusing to sign: ${bps.toFixed(0)} bps looks like a bad quote`);
+
+  const body = {
+    pair,
+    saucerswap: round(ss.usd),
+    uniswap: round(uni.usd),
+    divergenceBps: Math.round(bps * 10) / 10,
+    direction: (Math.abs(bps) < 5 ? "flat" : bps > 0 ? "saucerswap-rich" : "saucerswap-cheap") as Signal["direction"],
+    // v0 confidence: falls as the gap approaches the sanity limit. Liquidity depth comes next.
+    confidence: Math.round((1 - Math.abs(bps) / MAX_SANE_BPS) * 100) / 100,
+    createdAt: new Date(now).toISOString(),
+  };
+  const id = "0x" + createHash("sha256").update(JSON.stringify(body)).digest("hex");
+  return { id, ...body };
+}
+
+export const pairs = Object.keys(PAIRS) as Pair[];
+
+function round(n: number) {
+  return Math.round(n * 1e4) / 1e4;
+}
