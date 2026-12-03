@@ -53,6 +53,10 @@ Each signal carries `signer` and `signature`. `id` is the sha256 of the signal's
 npx tsx packages/server/src/scripts/verify-signal.ts '<signal json>'
 ```
 
+## Track record
+
+Every sold signal is scored 15 minutes later: a **hit** means at least half of the gap closed (or it flipped). Signals under 5 bps ("flat") make no claim and aren't scored. Outcomes go to the HCS outcomes topic, and `GET /track-record` shows the hit rate, sales and outside buyers, all read from HCS. A GitHub Action calls `POST /score` every 10 minutes.
+
 ## Economic model
 
 | | Per paid call | Notes |
@@ -73,7 +77,7 @@ npx tsx packages/server/src/scripts/verify-signal.ts '<signal json>'
 |---|---|
 | [`0.0.11717273` signals](https://hashscan.io/testnet/topic/0.0.11717273) | Every signal sold (or given on a free trial), with its signature |
 | [`0.0.11717275` ledger](https://hashscan.io/testnet/topic/0.0.11717275) | Every revenue entry with payer and Hedera transaction id; payments from our own test wallets are marked `internal` |
-| [`0.0.11717274` outcomes](https://hashscan.io/testnet/topic/0.0.11717274) | Whether each signal's gap closed within its horizon (scorer, next) |
+| [`0.0.11717274` outcomes](https://hashscan.io/testnet/topic/0.0.11717274) | 15 minutes after each sold signal: the gap then vs now, % closed, hit or miss |
 | [`0.0.11717276` decisions](https://hashscan.io/testnet/topic/0.0.11717276) | Trader reasoning and guardrail results (trader, next) |
 
 Prices and payments are on testnet for the hackathon; the signal reads real mainnet prices.

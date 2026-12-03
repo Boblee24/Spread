@@ -2,6 +2,12 @@
 
 Short log of why things are the way they are. Newest first.
 
+## 3 Dec (night): scorer and Vercel
+
+- **Hosting on Vercel (Node runtime).** The app is stateless: sales, trial-code use and outcomes all live on HCS and are read back through the mirror node. Each HCS publish is awaited inside the request, since serverless functions stop after responding.
+- **Scorer horizon 15 minutes, hit = half the gap closed.** Simple and checkable by anyone from the topics. Early results are honest misses: small gaps (5-12 bps) sit inside the round-trip fees (SaucerSwap 0.15% + Uniswap 0.05%), so they don't reliably close. Next: mark gaps below fees as "below costs" instead of selling them as signals.
+- **Scorer runs from GitHub Actions** every 10 minutes (Vercel Hobby cron is daily only), and also on every `/track-record` view.
+
 ## 3 Dec (evening): SaucerSwap price from the pool, not the token list
 
 - SaucerSwap's `/tokens` `priceUsd` moved in steps: the ETH gap read -40, then -143, then -35 bps within minutes. A real gap doesn't swing like that.
