@@ -7,6 +7,7 @@ import type { Network } from "@x402/core/types";
 import { computeSignal, pairs } from "./signal.js";
 import type { Pair } from "./prices.js";
 import { recordSale, sales } from "./sales.js";
+import { signerAddress } from "./signer.js";
 
 const NETWORK = (process.env.X402_NETWORK || "hedera:testnet") as Network;
 const PAY_TO = must("HEDERA_ACCOUNT_ID");
@@ -50,6 +51,8 @@ app.get("/", (c) =>
     free: ["GET /track-record", "GET /health"],
     pairs,
     payTo: PAY_TO,
+    signer: signerAddress,
+    verify: "id = sha256(JSON of the signal minus id/signer/signature); signature = EIP-191 personal_sign over the id bytes, by signer (the EVM address of payTo).",
   }),
 );
 app.get("/health", (c) => c.json({ ok: true }));

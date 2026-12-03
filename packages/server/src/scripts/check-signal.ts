@@ -2,7 +2,7 @@
 import { computeSignal, pairs } from "../signal.js";
 for (const p of pairs) {
   try {
-    console.log(await computeSignal(p));
+    console.log(JSON.stringify(await computeSignal(p)));
   } catch (e) {
     console.log(p, "refused:", (e as Error).message);
   }

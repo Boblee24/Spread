@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { PAIRS, type Pair, saucerswapQuote, uniswapQuote } from "./prices.js";
+import { signId, signerAddress } from "./signer.js";
 
 const MAX_AGE_MS = 60_000; // stale quotes get no signal
 const MAX_SANE_BPS = 2_000; // >20% apart = broken quote, not a real gap
@@ -13,6 +14,8 @@ export type Signal = {
   direction: "saucerswap-rich" | "saucerswap-cheap" | "flat";
   confidence: number; // 0..1
   createdAt: string;
+  signer: string; // EVM address of the Spread account
+  signature: string; // EIP-191 signature over the id (sha256 of the body JSON)
 };
 
 export async function computeSignal(pair: Pair): Promise<Signal> {
@@ -33,8 +36,8 @@ export async function computeSignal(pair: Pair): Promise<Signal> {
     confidence: Math.round((1 - Math.abs(bps) / MAX_SANE_BPS) * 100) / 100,
     createdAt: new Date(now).toISOString(),
   };
-  const id = "0x" + createHash("sha256").update(JSON.stringify(body)).digest("hex");
-  return { id, ...body };
+  const id = `0x${createHash("sha256").update(JSON.stringify(body)).digest("hex")}` as const;
+  return { id, ...body, signer: signerAddress, signature: await signId(id) };
 }
 
 export const pairs = Object.keys(PAIRS) as Pair[];
