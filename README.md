@@ -36,7 +36,7 @@ cloudflared tunnel --url http://localhost:3402   # optional public URL
 
 | Piece | What it does |
 |---|---|
-| `packages/server/src/prices.ts` | Reads SaucerSwap mainnet token prices and Uniswap v3 mainnet pool prices (`slot0`) |
+| `packages/server/src/prices.ts` | Reads `slot0` of SaucerSwap V2 pools on Hedera mainnet and Uniswap v3 pools on Ethereum mainnet, plus SaucerSwap pool depth |
 | `packages/server/src/signal.ts` | Divergence in bps, direction, confidence; refuses stale or broken quotes; hashes each signal to an ID |
 | `packages/server/src/index.ts` | Hono server; `/signal/divergence` is paywalled with `@x402/hono` + `@x402/hedera` (HBAR, Blocky402) |
 | `packages/client/src/buy.ts` | Pays the 402 with a Hedera key and prints the signal and the HashScan link |
@@ -57,7 +57,7 @@ npx tsx packages/server/src/scripts/verify-signal.ts '<signal json>'
 |---|---|---|
 | **Revenue** | 0.01 HBAR | Paid by the buyer's agent over x402, straight to Spread's account |
 | Settlement fees | 0 | Blocky402's fee payer (`0.0.7162784`) covers the Hedera network fee |
-| Price data | 0 | SaucerSwap public API and Uniswap v3 pool reads via a public Ethereum RPC |
+| Price data | 0 | On-chain pool reads through public Hedera and Ethereum RPCs |
 | HCS logging | ~0.0008 USD per message | Planned: one message per sale and per signal (ledger and signals topics) |
 | Paid inputs | planned | Spread will pay other agents' x402 services (e.g. a pre-trade check) and book them in the ledger |
 

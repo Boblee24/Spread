@@ -2,9 +2,17 @@
 
 Short log of why things are the way they are. Newest first.
 
+## 3 Dec (evening): SaucerSwap price from the pool, not the token list
+
+- SaucerSwap's `/tokens` `priceUsd` moved in steps: the ETH gap read -40, then -143, then -35 bps within minutes. A real gap doesn't swing like that.
+- Now Spread reads `slot0` of SaucerSwap's V2 USDC pools on Hedera mainnet (pool 42, USDC/HTS-WETH; pool 44, USDC/HTS-WBTC) through the public JSON-RPC relay. Both sides of the signal are now on-chain pool prices.
+- Pool reserves from the API (refreshed every 5 minutes) give a depth figure. Confidence is scaled down below $250k of depth, since SaucerSwap is the shallow side.
+- Signing: every signal is signed EIP-191 by the key of Spread's Hedera account, so the signer is that account's EVM address and anyone can check it on the mirror node.
+
 ## 3 Dec: first paid endpoint
 
 - **Pairs are ETH/USD and BTC/USD, not HBAR.** HBAR has no deep Uniswap market, so a SaucerSwap-vs-Uniswap gap only makes sense for assets on both. SaucerSwap's `HTS-WETH` (0.0.9770617) and `HTS-WBTC` (0.0.10082597) are in its top pools.
+- (Superseded) v0 read SaucerSwap's token list price; see the evening entry above.
 - **Uniswap price from `slot0`, not the Trading API, for v0.** It needs no key and reads the deepest pools directly (USDC/WETH 0.05%, WBTC/USDC 0.3%). The Trading API comes in for quotes with size and the treasury swap.
 - **Mainnet prices, testnet payments.** Testnet DEX prices are not real data; payments stay on testnet until everything else works.
 - **Refuse bad data.** Quotes older than 60 s, or a gap above 20%, produce no signal. A signal you pay for should never be a broken quote.
