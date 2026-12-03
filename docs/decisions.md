@@ -7,6 +7,7 @@ Short log of why things are the way they are. Newest first.
 - **ENSv2 on Sepolia**, not the legacy v1 contracts: the ENS prize is for ENSv2, and the docs mark v1 Sepolia as no longer used.
 - **Own Permissioned Resolver** (deployed through ENS's VerifiableFactory) so roles can be split: the owner wallet holds admin, and Spread's agent key may only `setText` its live stats (`hit-rate`, `signals-scored`, `sales`, `price`, `updated-at`). A leaked agent key can't repoint the name or change the endpoint.
 - **The name's address is the signal signer**, and ENSIP-25 links the name to ERC-8004 agent #216, so name, signer, payTo account and registry entry all point at one identity.
+- **Subnames per product, in Spread's own registry.** ENSv2 lets a name carry its own subname registry, so `divergence.spread.eth` is a token in Spread's collection rather than just a record. Only live products get a name; `brief.` and `trader.` come when those exist.
 - **Hourly self-update** from `POST /score` (the GitHub Action), skipped if `updated-at` is under 55 minutes old, so it costs about 24 Sepolia transactions a day.
 
 ## 3 Dec (late): ERC-8004 identity
