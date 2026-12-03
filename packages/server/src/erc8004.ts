@@ -7,7 +7,7 @@ import { pairs } from "./signal.js";
 export const IDENTITY_REGISTRY = "0x8004A818BFB912233c491871b3d84c89A494BD9e";
 export const REPUTATION_REGISTRY = "0x8004B663056A597Dffe9eCcC1965A193B7388713";
 export const CHAIN_ID = 296;
-export const AGENT_ID: number | null = null; // set after scripts/register-agent.ts runs
+export const AGENT_ID: number | null = 216; // registered 3 Dec, tx 0xf546a30a…bfc0f (scripts/register-agent.ts)
 export const BASE_URL = process.env.PUBLIC_URL || "https://spread-agent.vercel.app";
 export const REGISTRATION_PATH = "/.well-known/agent-registration.json";
 

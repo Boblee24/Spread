@@ -53,6 +53,14 @@ Each signal carries `signer` and `signature`. `id` is the sha256 of the signal's
 npx tsx packages/server/src/scripts/verify-signal.ts '<signal json>'
 ```
 
+## Identity (ERC-8004)
+
+Spread is **agent #216** in the ERC-8004 IdentityRegistry on Hedera testnet (`eip155:296:0x8004A818BFB912233c491871b3d84c89A494BD9e`), [registered in this tx](https://hashscan.io/testnet/transaction/0xf546a30a7e1555fcfa5f0413e37d862a1b1f9be594b9fe084e807799c78bfc0f). The owner is the same address that signs every signal, and the token URI is the agent card at [`/.well-known/agent-registration.json`](https://spread-agent.vercel.app/.well-known/agent-registration.json) (endpoints, price, payTo, HCS topics).
+
+```bash
+npx tsx --env-file=.env packages/server/src/scripts/check-agent.ts   # owner and token URI, read on-chain
+```
+
 ## Track record
 
 Every sold signal is scored 15 minutes later: a **hit** means at least half of the gap closed (or it flipped). Only gaps bigger than the round-trip pool fees are scored (ETH 20 bps, BTC 45 bps; each signal carries `costBps` and `tradeable`). Smaller gaps can't be traded away, so they make no claim to close. Outcomes go to the HCS outcomes topic, and `GET /track-record` shows the hit rate, sales and outside buyers, all read from HCS. A GitHub Action calls `POST /score` every 10 minutes.
@@ -84,4 +92,4 @@ Prices and payments are on testnet for the hackathon; the signal reads real main
 
 ## Status
 
-Work in progress during the hackathon. See [PLAN.md](PLAN.md) for the full plan (HCS ledger, scoring, ENS identity, trader, Uniswap treasury).
+Work in progress during the hackathon. Live: paid endpoint, signing, HCS ledger, scorer, ERC-8004 identity. Next: ENS identity, trader, Uniswap treasury. See [PLAN.md](PLAN.md).

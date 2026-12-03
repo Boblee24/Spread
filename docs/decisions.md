@@ -2,6 +2,11 @@
 
 Short log of why things are the way they are. Newest first.
 
+## 3 Dec (late): ERC-8004 identity
+
+- Registered as agent #216 in the IdentityRegistry on Hedera testnet, from Spread's own account, so the NFT owner, the payTo account and the signal signer are one key.
+- The token URI is a URL on Spread's own domain (`/.well-known/agent-registration.json`), built from the same config the server runs on, so the card can't drift from the live endpoint.
+
 ## 3 Dec (late): gaps below fees aren't signals
 
 - The first three outcomes were all misses. Two were ETH gaps of 8-11 bps, under the 20 bps it costs to trade across both pools, so nobody can profit by closing them.
