@@ -43,6 +43,30 @@ cloudflared tunnel --url http://localhost:3402   # optional public URL
 
 Prices come from mainnet because testnet DEX prices aren't real. Payments are on testnet.
 
+## Verify a signal
+
+Each signal carries `signer` and `signature`. `id` is the sha256 of the signal's JSON without `id`, `signer` and `signature`; the signature is EIP-191 over the `id` bytes. The signer is the EVM address of Spread's Hedera account, so you can check it on the mirror node.
+
+```bash
+npx tsx packages/server/src/scripts/verify-signal.ts '<signal json>'
+```
+
+## Economic model
+
+| | Per paid call | Notes |
+|---|---|---|
+| **Revenue** | 0.01 HBAR | Paid by the buyer's agent over x402, straight to Spread's account |
+| Settlement fees | 0 | Blocky402's fee payer (`0.0.7162784`) covers the Hedera network fee |
+| Price data | 0 | SaucerSwap public API and Uniswap v3 pool reads via a public Ethereum RPC |
+| HCS logging | ~0.0008 USD per message | Planned: one message per sale and per signal (ledger and signals topics) |
+| Paid inputs | planned | Spread will pay other agents' x402 services (e.g. a pre-trade check) and book them in the ledger |
+
+**Who pays:** other agents that act on prices, such as trading, liquidation-protection and arbitrage agents. **Margin today:** nearly all of the 0.01 HBAR, since settlement and data cost nothing; the HCS ledger and paid inputs are the costs to watch.
+
+**Ledger:** every sale is a transfer into [`0.0.11695211` on HashScan](https://hashscan.io/testnet/account/0.0.11695211). First paid call: [`0.0.7162784-1796321438-439746440`](https://hashscan.io/testnet/transaction/0.0.7162784-1796321438-439746440) (our own test buyer, not counted as outside revenue).
+
+Prices and payments are on testnet for the hackathon; the signal reads real mainnet prices.
+
 ## Status
 
 Work in progress during the hackathon. See [PLAN.md](PLAN.md) for the full plan (HCS ledger, scoring, ENS identity, trader, Uniswap treasury).
