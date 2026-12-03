@@ -1,17 +1,18 @@
-import { createPublicClient, http, parseAbi } from "viem";
+import { createPublicClient, defineChain, http, parseAbi } from "viem";
 import { mainnet } from "viem/chains";
 
 // Mainnet prices only: testnet DEX prices are not real.
 
-export type Quote = { venue: string; usd: number; at: number };
+export type Quote = { venue: string; usd: number; at: number; depthUsd?: number };
 
-const SAUCERSWAP_TOKENS = "https://api.saucerswap.finance/tokens";
+const SAUCERSWAP_POOLS_API = "https://api.saucerswap.finance/v2/pools";
 
-// SaucerSwap (Hedera mainnet) token ids for the assets we compare.
+// SaucerSwap V2 (concentrated liquidity) USDC pools on Hedera mainnet, read on-chain.
+// token0 is USDC (0.0.456858, 6 decimals) in both; the other side has 8 decimals.
 export const PAIRS = {
-  "ETH/USD": { saucer: "0.0.9770617" }, // HTS-WETH
-  "BTC/USD": { saucer: "0.0.10082597" }, // HTS-WBTC
-} as const;
+  "ETH/USD": { saucerPoolId: 42, saucerPool: "0x00000000000000000000000000000000009525bb" as const }, // USDC/HTS-WETH 0.15%
+  "BTC/USD": { saucerPoolId: 44, saucerPool: "0x00000000000000000000000000000000009a01c4" as const }, // USDC/HTS-WBTC 0.15%
+};
 export type Pair = keyof typeof PAIRS;
 
 // Uniswap v3 mainnet pools (deep, USDC-quoted).
@@ -27,22 +28,48 @@ const poolAbi = parseAbi([
 ]);
 const erc20Abi = parseAbi(["function decimals() view returns (uint8)", "function symbol() view returns (string)"]);
 
+const hederaMainnet = defineChain({
+  id: 295,
+  name: "Hedera",
+  nativeCurrency: { name: "HBAR", symbol: "HBAR", decimals: 18 },
+  rpcUrls: { default: { http: [process.env.HEDERA_MAINNET_RPC_URL || "https://mainnet.hashio.io/api"] } },
+});
+const hedera = createPublicClient({ chain: hederaMainnet, transport: http() });
+
 const eth = createPublicClient({
   chain: mainnet,
   transport: http(process.env.ETH_RPC_URL || "https://ethereum-rpc.publicnode.com"),
 });
 
-let ssCache: { at: number; tokens: Array<{ id: string; priceUsd: number }> } | undefined;
+// Pool reserves from SaucerSwap's API, refreshed every 5 minutes, for a depth estimate.
+// The price itself always comes from slot0 on-chain.
+type Reserves = { usdc: number; asset: number };
+let reservesCache: { at: number; byId: Map<number, Reserves> } | undefined;
+
+async function saucerDepthUsd(poolId: number, priceUsd: number): Promise<number | undefined> {
+  try {
+    if (!reservesCache || Date.now() - reservesCache.at > 300_000) {
+      const res = await fetch(SAUCERSWAP_POOLS_API, { signal: AbortSignal.timeout(10_000) });
+      const pools: Array<{ id: number; amountA: string; amountB: string; tokenA: { decimals: number }; tokenB: { decimals: number } }> =
+        await res.json();
+      const byId = new Map<number, Reserves>();
+      for (const p of pools)
+        byId.set(p.id, { usdc: Number(p.amountA) / 10 ** p.tokenA.decimals, asset: Number(p.amountB) / 10 ** p.tokenB.decimals });
+      reservesCache = { at: Date.now(), byId };
+    }
+    const r = reservesCache.byId.get(poolId);
+    return r ? r.usdc + r.asset * priceUsd : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export async function saucerswapQuote(pair: Pair): Promise<Quote> {
-  if (!ssCache || Date.now() - ssCache.at > 15_000) {
-    const res = await fetch(SAUCERSWAP_TOKENS, { signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) throw new Error(`SaucerSwap ${res.status}`);
-    ssCache = { at: Date.now(), tokens: await res.json() };
-  }
-  const t = ssCache.tokens.find((x) => x.id === PAIRS[pair].saucer);
-  if (!t || !t.priceUsd) throw new Error(`SaucerSwap: no price for ${pair}`);
-  return { venue: "saucerswap", usd: t.priceUsd, at: ssCache.at };
+  const { saucerPool, saucerPoolId } = PAIRS[pair];
+  const [sqrtPriceX96] = await hedera.readContract({ address: saucerPool, abi: poolAbi, functionName: "slot0" });
+  const s = Number(sqrtPriceX96) / 2 ** 96;
+  const usdcPerAsset = 1 / (s * s * 10 ** (6 - 8)); // token0 = USDC (6), token1 = asset (8)
+  return { venue: "saucerswap-v2", usd: usdcPerAsset, at: Date.now(), depthUsd: await saucerDepthUsd(saucerPoolId, usdcPerAsset) };
 }
 
 const poolMeta = new Map<string, { usdcIs0: boolean; dec0: number; dec1: number }>();

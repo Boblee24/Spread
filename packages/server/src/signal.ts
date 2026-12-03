@@ -12,6 +12,7 @@ export type Signal = {
   uniswap: number;
   divergenceBps: number; // (saucerswap - uniswap) / uniswap
   direction: "saucerswap-rich" | "saucerswap-cheap" | "flat";
+  saucerswapDepthUsd: number | null;
   confidence: number; // 0..1
   createdAt: string;
   signer: string; // EVM address of the Spread account
@@ -32,8 +33,10 @@ export async function computeSignal(pair: Pair): Promise<Signal> {
     uniswap: round(uni.usd),
     divergenceBps: Math.round(bps * 10) / 10,
     direction: (Math.abs(bps) < 5 ? "flat" : bps > 0 ? "saucerswap-rich" : "saucerswap-cheap") as Signal["direction"],
-    // v0 confidence: falls as the gap approaches the sanity limit. Liquidity depth comes next.
-    confidence: Math.round((1 - Math.abs(bps) / MAX_SANE_BPS) * 100) / 100,
+    saucerswapDepthUsd: ss.depthUsd === undefined ? null : Math.round(ss.depthUsd),
+    // Confidence falls as the gap nears the sanity limit and as the SaucerSwap pool gets thin
+    // (full weight at $250k+ of depth, since that side is the shallow one).
+    confidence: Math.round((1 - Math.abs(bps) / MAX_SANE_BPS) * Math.min(1, (ss.depthUsd ?? 0) / 250_000) * 100) / 100,
     createdAt: new Date(now).toISOString(),
   };
   const id = `0x${createHash("sha256").update(JSON.stringify(body)).digest("hex")}` as const;
