@@ -10,16 +10,20 @@ const SAUCERSWAP_POOLS_API = "https://api.saucerswap.finance/v2/pools";
 // SaucerSwap V2 (concentrated liquidity) USDC pools on Hedera mainnet, read on-chain.
 // token0 is USDC (0.0.456858, 6 decimals) in both; the other side has 8 decimals.
 export const PAIRS = {
-  "ETH/USD": { saucerPoolId: 42, saucerPool: "0x00000000000000000000000000000000009525bb" as const }, // USDC/HTS-WETH 0.15%
-  "BTC/USD": { saucerPoolId: 44, saucerPool: "0x00000000000000000000000000000000009a01c4" as const }, // USDC/HTS-WBTC 0.15%
+  "ETH/USD": { saucerPoolId: 42, saucerPool: "0x00000000000000000000000000000000009525bb" as const, feeBps: 15 }, // USDC/HTS-WETH
+  "BTC/USD": { saucerPoolId: 44, saucerPool: "0x00000000000000000000000000000000009a01c4" as const, feeBps: 15 }, // USDC/HTS-WBTC
 };
 export type Pair = keyof typeof PAIRS;
 
 // Uniswap v3 mainnet pools (deep, USDC-quoted).
-const UNI_POOLS: Record<Pair, { pool: `0x${string}` }> = {
-  "ETH/USD": { pool: "0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640" }, // USDC/WETH 0.05%
-  "BTC/USD": { pool: "0x99ac8cA7087fA4A2A1FB6357269965A2014ABc35" }, // WBTC/USDC 0.3%
+const UNI_POOLS: Record<Pair, { pool: `0x${string}`; feeBps: number }> = {
+  "ETH/USD": { pool: "0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640", feeBps: 5 }, // USDC/WETH
+  "BTC/USD": { pool: "0x99ac8cA7087fA4A2A1FB6357269965A2014ABc35", feeBps: 30 }, // WBTC/USDC
 };
+
+// Pool fees for buying on one venue and selling on the other (read from each pool's fee()).
+// A gap smaller than this can't be traded for profit, so it isn't expected to close.
+export const roundTripFeeBps = (pair: Pair) => PAIRS[pair].feeBps + UNI_POOLS[pair].feeBps;
 
 const poolAbi = parseAbi([
   "function slot0() view returns (uint160 sqrtPriceX96, int24 tick, uint16, uint16, uint16, uint8, bool)",

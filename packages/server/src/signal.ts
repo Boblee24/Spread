@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { PAIRS, type Pair, saucerswapQuote, uniswapQuote } from "./prices.js";
+import { PAIRS, type Pair, roundTripFeeBps, saucerswapQuote, uniswapQuote } from "./prices.js";
 import { signId, signerAddress } from "./signer.js";
 
 const MAX_AGE_MS = 60_000; // stale quotes get no signal
@@ -13,6 +13,8 @@ export type Signal = {
   uniswap: number;
   divergenceBps: number; // (saucerswap - uniswap) / uniswap
   direction: "saucerswap-rich" | "saucerswap-cheap" | "flat";
+  costBps: number; // round-trip pool fees across both venues
+  tradeable: boolean; // gap is bigger than costBps
   saucerswapDepthUsd: number | null;
   confidence: number; // 0..1
   horizonMinutes: number;
@@ -35,6 +37,8 @@ export async function computeSignal(pair: Pair, opts: { sign?: boolean } = {}): 
     uniswap: round(uni.usd),
     divergenceBps: Math.round(bps * 10) / 10,
     direction: (Math.abs(bps) < 5 ? "flat" : bps > 0 ? "saucerswap-rich" : "saucerswap-cheap") as Signal["direction"],
+    costBps: roundTripFeeBps(pair),
+    tradeable: Math.abs(bps) > roundTripFeeBps(pair),
     saucerswapDepthUsd: ss.depthUsd === undefined ? null : Math.round(ss.depthUsd),
     // Confidence falls as the gap nears the sanity limit and as the SaucerSwap pool gets thin
     // (full weight at $250k+ of depth, since that side is the shallow one).

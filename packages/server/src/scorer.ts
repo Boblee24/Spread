@@ -1,12 +1,14 @@
 import { computeSignal, HORIZON_MIN, pairs } from "./signal.js";
-import type { Pair } from "./prices.js";
+import { type Pair, roundTripFeeBps } from "./prices.js";
 import { publish, readTopic } from "./hcs.js";
 
 // Scores sold signals once their horizon has passed: did the gap close?
 // Stateless: due signals come from the signals topic, already-scored ids from the outcomes topic,
 // so it can run from any request, a cron, or a GitHub Action without double counting (best effort).
 
-const MIN_SCORABLE_BPS = 5; // "flat" signals make no claim, so they aren't scored
+// Only gaps bigger than the round-trip fees are scored: smaller ones can't be arbitraged away,
+// so the signal makes no claim that they will close (direction stays, tradeable is false).
+const scorable = (pair: Pair, bps: number) => Math.abs(bps) > roundTripFeeBps(pair);
 const HIT_CLOSED_PCT = 50; // a hit = at least half of the gap closed (or it flipped)
 const MAX_PER_RUN = 10;
 
@@ -33,7 +35,7 @@ export async function scoreDue(now = Date.now()): Promise<Outcome[]> {
       if (!s.id || scored.has(s.id) || seen.has(s.id)) return false;
       seen.add(s.id);
       const horizon = Number(s.horizonMinutes ?? HORIZON_MIN) * 60_000;
-      return pairs.includes(s.pair) && Math.abs(s.divergenceBps) >= MIN_SCORABLE_BPS && now - Date.parse(s.createdAt) >= horizon;
+      return pairs.includes(s.pair) && scorable(s.pair, s.divergenceBps) && now - Date.parse(s.createdAt) >= horizon;
     })
     .slice(0, MAX_PER_RUN);
   if (!due.length) return [];
@@ -72,10 +74,13 @@ export async function scoreDue(now = Date.now()): Promise<Outcome[]> {
 }
 
 export async function hitRate() {
-  const outcomes = (await readTopic("outcomes", 100)).map((m) => m.body as unknown as Outcome).filter((o) => o.kind === "outcome");
+  const all = (await readTopic("outcomes", 100)).map((m) => m.body as unknown as Outcome).filter((o) => o.kind === "outcome");
+  // Outcomes scored before the fee rule stay on HCS but don't count toward the hit rate.
+  const outcomes = all.filter((o) => pairs.includes(o.pair) && scorable(o.pair, o.bpsAtSignal));
   const hits = outcomes.filter((o) => o.hit).length;
   return {
     scored: outcomes.length,
+    excludedBelowCost: all.length - outcomes.length,
     hits,
     hitRate: outcomes.length ? Math.round((hits / outcomes.length) * 1000) / 10 : null,
     avgClosedPct: outcomes.length ? Math.round((outcomes.reduce((a, o) => a + o.closedPct, 0) / outcomes.length) * 10) / 10 : null,

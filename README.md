@@ -39,7 +39,7 @@ cloudflared tunnel --url http://localhost:3402   # optional public URL
 | Piece | What it does |
 |---|---|
 | `packages/server/src/prices.ts` | Reads `slot0` of SaucerSwap V2 pools on Hedera mainnet and Uniswap v3 pools on Ethereum mainnet, plus SaucerSwap pool depth |
-| `packages/server/src/signal.ts` | Divergence in bps, direction, confidence; refuses stale or broken quotes; hashes each signal to an ID |
+| `packages/server/src/signal.ts` | Divergence in bps, direction, round-trip fee cost, confidence; refuses stale or broken quotes; hashes each signal to an ID |
 | `packages/server/src/index.ts` | Hono server; `/signal/divergence` is paywalled with `@x402/hono` + `@x402/hedera` (HBAR, Blocky402) |
 | `packages/client/src/buy.ts` | Pays the 402 with a Hedera key and prints the signal and the HashScan link |
 
@@ -55,7 +55,7 @@ npx tsx packages/server/src/scripts/verify-signal.ts '<signal json>'
 
 ## Track record
 
-Every sold signal is scored 15 minutes later: a **hit** means at least half of the gap closed (or it flipped). Signals under 5 bps ("flat") make no claim and aren't scored. Outcomes go to the HCS outcomes topic, and `GET /track-record` shows the hit rate, sales and outside buyers, all read from HCS. A GitHub Action calls `POST /score` every 10 minutes.
+Every sold signal is scored 15 minutes later: a **hit** means at least half of the gap closed (or it flipped). Only gaps bigger than the round-trip pool fees are scored (ETH 20 bps, BTC 45 bps; each signal carries `costBps` and `tradeable`). Smaller gaps can't be traded away, so they make no claim to close. Outcomes go to the HCS outcomes topic, and `GET /track-record` shows the hit rate, sales and outside buyers, all read from HCS. A GitHub Action calls `POST /score` every 10 minutes.
 
 ## Economic model
 

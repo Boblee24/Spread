@@ -2,10 +2,16 @@
 
 Short log of why things are the way they are. Newest first.
 
+## 3 Dec (late): gaps below fees aren't signals
+
+- The first three outcomes were all misses. Two were ETH gaps of 8-11 bps, under the 20 bps it costs to trade across both pools, so nobody can profit by closing them.
+- Each signal now carries `costBps` (pool fees on both venues, read from each pool's `fee()`: ETH 15+5 = 20 bps, BTC 15+30 = 45 bps) and `tradeable` (gap > costBps).
+- Only tradeable signals are scored. Outcomes scored before this rule stay on HCS but are left out of the hit rate (`excludedBelowCost`). The BTC 84 bps miss was above costs, so it still counts.
+
 ## 3 Dec (night): scorer and Vercel
 
 - **Hosting on Vercel (Node runtime).** The app is stateless: sales, trial-code use and outcomes all live on HCS and are read back through the mirror node. Each HCS publish is awaited inside the request, since serverless functions stop after responding.
-- **Scorer horizon 15 minutes, hit = half the gap closed.** Simple and checkable by anyone from the topics. Early results are honest misses: small gaps (5-12 bps) sit inside the round-trip fees (SaucerSwap 0.15% + Uniswap 0.05%), so they don't reliably close. Next: mark gaps below fees as "below costs" instead of selling them as signals.
+- **Scorer horizon 15 minutes, hit = half the gap closed.** Simple and checkable by anyone from the topics. Early results are honest misses: small gaps (5-12 bps) sit inside the round-trip fees (SaucerSwap 0.15% + Uniswap 0.05%), so they don't reliably close. (Fixed in the next entry.)
 - **Scorer runs from GitHub Actions** every 10 minutes (Vercel Hobby cron is daily only), and also on every `/track-record` view.
 
 ## 3 Dec (evening): SaucerSwap price from the pool, not the token list
