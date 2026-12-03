@@ -1,0 +1,14 @@
+name: Score signals
+
+# Vercel's free plan only allows a daily cron, so GitHub runs the scorer instead.
+# POST /score checks every sold signal past its horizon and posts the outcome to HCS.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS -X POST --max-time 60 https://spread-agent.vercel.app/score
