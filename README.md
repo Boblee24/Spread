@@ -65,6 +65,15 @@ npx tsx packages/server/src/scripts/verify-signal.ts '<signal json>'
 
 **Ledger:** every sale is a transfer into [`0.0.11695211` on HashScan](https://hashscan.io/testnet/account/0.0.11695211). First paid call: [`0.0.7162784-1796321438-439746440`](https://hashscan.io/testnet/transaction/0.0.7162784-1796321438-439746440) (our own test buyer, not counted as outside revenue).
 
+**Public trail on HCS** (only Spread's key can write; anyone can read):
+
+| Topic | What goes in |
+|---|---|
+| [`0.0.11717273` signals](https://hashscan.io/testnet/topic/0.0.11717273) | Every signal sold (or given on a free trial), with its signature |
+| [`0.0.11717275` ledger](https://hashscan.io/testnet/topic/0.0.11717275) | Every revenue entry with payer and Hedera transaction id; payments from our own test wallets are marked `internal` |
+| [`0.0.11717274` outcomes](https://hashscan.io/testnet/topic/0.0.11717274) | Whether each signal's gap closed within its horizon (scorer, next) |
+| [`0.0.11717276` decisions](https://hashscan.io/testnet/topic/0.0.11717276) | Trader reasoning and guardrail results (trader, next) |
+
 Prices and payments are on testnet for the hackathon; the signal reads real mainnet prices.
 
 ## Status
