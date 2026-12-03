@@ -8,19 +8,21 @@ Built at ETHGlobal Agentic Markets (Dec 2026), Building from Scratch track.
 
 ## Try it
 
+Live: **https://spread-agent.vercel.app** (Vercel, Node runtime; payments on Hedera testnet). Free: `/`, `/health`, `/track-record`.
+
 ```bash
 # what it sells (free)
-curl https://<endpoint>/
+curl https://spread-agent.vercel.app/
 
 # a paid call returns 402 with payment requirements
-curl -i https://<endpoint>/signal/divergence?pair=ETH/USD
+curl -i https://spread-agent.vercel.app/signal/divergence?pair=ETH/USD
 ```
 
 Pay and fetch with the client (needs a Hedera testnet ECDSA account in `.env`):
 
 ```bash
 npm install
-npm run buy -- https://<endpoint>/signal/divergence
+npm run buy -- https://spread-agent.vercel.app/signal/divergence
 ```
 
 ## Run your own
@@ -28,7 +30,7 @@ npm run buy -- https://<endpoint>/signal/divergence
 ```bash
 cp .env.example .env   # fill in your Hedera testnet account
 npm install
-npm run dev            # http://localhost:3402
+npm run dev            # http://localhost:3402 (same app Vercel serves from packages/server/api)
 cloudflared tunnel --url http://localhost:3402   # optional public URL
 ```
 
