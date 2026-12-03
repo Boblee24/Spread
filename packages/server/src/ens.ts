@@ -10,7 +10,19 @@ export const ENSV2_SEPOLIA = {
   permissionedResolverImpl: "0x115eb53f0c60696633855f90b138178fb40b2b2c",
   verifiableFactory: "0xda70306c98e97ece36f997a21368e53298572991",
   mockUsdc: "0x240b0316df57887dbbe58b586508b19e633a14aa",
+  userRegistryImpl: "0x9bd8a88719068d09ecee662f36c0e3856708366a",
 } as const;
+
+// RegistryRolesLib roles (for the subname registry under spread.eth).
+export const REGISTRY_ROLE = {
+  REGISTRAR: 1n << 0n,
+  SET_PARENT: 1n << 8n,
+  UNREGISTER: 1n << 12n,
+  RENEW: 1n << 16n,
+  SET_SUBREGISTRY: 1n << 20n,
+  SET_RESOLVER: 1n << 24n,
+  SET_URI: 1n << 36n,
+};
 
 // Text records the agent key may update itself (granted per key in scripts/ens-records.ts).
 export const LIVE_KEYS = ["price", "hit-rate", "signals-scored", "sales", "updated-at"];

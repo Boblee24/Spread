@@ -2,5 +2,10 @@
   "resolver": "0xf65151E57c93712AbB6623d7083c90AE89944F21",
   "name": "spread.eth",
   "owner": "0x103f0A34C8fcC0E1de0941357A86a6eCdAb63566",
-  "registerTx": "0x1d648cd66df2b7a7ba417c605ac2fc97fb42d7a5ea6100f012b418f8787c9bb3"
+  "registerTx": "0x1d648cd66df2b7a7ba417c605ac2fc97fb42d7a5ea6100f012b418f8787c9bb3",
+  "subregistry": "0x0B96E3d5ca41AE77Ce08B2584647b1A1Ad1A5A92",
+  "subregistryLinked": true,
+  "subnames": {
+    "divergence": "divergence.spread.eth"
+  }
 }
