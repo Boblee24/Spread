@@ -9,6 +9,7 @@ import { signerAddress } from "./signer.js";
 import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { hitRate, scoreDue } from "./scorer.js";
+import { AGENT_ID, CHAIN_ID, IDENTITY_REGISTRY, REGISTRATION_PATH, registration } from "./erc8004.js";
 
 // The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
 
@@ -74,15 +75,18 @@ app.get("/", (c) =>
     name: "Spread",
     about: "Sells signed cross-venue price-divergence signals to agents over x402 on Hedera.",
     paid: { "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})` },
-    free: ["GET /track-record", "GET /health", "POST /score"],
+    free: ["GET /track-record", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`],
     pairs,
     payTo: PAY_TO,
     signer: signerAddress,
     verify:
       "id = sha256(JSON of the signal minus id/signer/signature); signature = EIP-191 personal_sign over the id bytes, by signer (the EVM address of payTo).",
     hcsTopics: topics,
+    erc8004: { agentId: AGENT_ID, registry: `eip155:${CHAIN_ID}:${IDENTITY_REGISTRY}`, card: REGISTRATION_PATH },
   }),
 );
+
+app.get(REGISTRATION_PATH, (c) => c.json(registration(PAY_TO, PRICE)));
 
 app.get("/health", (c) => c.json({ ok: true }));
 

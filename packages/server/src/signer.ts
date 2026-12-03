@@ -5,7 +5,7 @@ import { privateKeyToAccount } from "viem/accounts";
 // the account on the Hedera mirror node (and later the ENS name and ERC-8004 entry).
 const raw = (process.env.HEDERA_PRIVATE_KEY || "").trim();
 if (!/^(0x)?[0-9a-fA-F]{64}$/.test(raw)) throw new Error("HEDERA_PRIVATE_KEY must be a hex ECDSA key");
-const account = privateKeyToAccount((raw.startsWith("0x") ? raw : `0x${raw}`) as `0x${string}`);
+export const account = privateKeyToAccount((raw.startsWith("0x") ? raw : `0x${raw}`) as `0x${string}`);
 
 export const signerAddress = account.address;
 
