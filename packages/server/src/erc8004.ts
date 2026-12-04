@@ -16,10 +16,12 @@ export function registration(payTo: string, priceTinybar: string) {
   return {
     type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
     name: "Spread",
-    description: `Sells signed cross-venue price-divergence signals (SaucerSwap vs Uniswap, ${pairs.join(", ")}) to agents over x402 on Hedera, ${Number(priceTinybar) / 1e8} HBAR per call. Every sale and every scored outcome is on HCS.`,
+    description: `Sells signed cross-venue price-divergence signals (SaucerSwap vs Uniswap, ${pairs.join(", ")}) and a volatility regime to agents over x402 on Hedera, ${Number(priceTinybar) / 1e8} HBAR per call. Every sale, scored outcome and trading decision is on HCS.`,
     services: [
       { name: "web", endpoint: `${BASE_URL}/` },
       { name: "x402", endpoint: `${BASE_URL}/signal/divergence`, network: "hedera:testnet", payTo, asset: "HBAR", amount: priceTinybar },
+      { name: "x402", endpoint: `${BASE_URL}/signal/regime`, network: "hedera:testnet", payTo, asset: "HBAR", amount: priceTinybar },
+      { name: "trader", endpoint: `${BASE_URL}/trader` },
       { name: "track-record", endpoint: `${BASE_URL}/track-record` },
       { name: "ENS", endpoint: ENS_NAME, chain: "sepolia" },
     ],
