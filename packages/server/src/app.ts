@@ -102,6 +102,8 @@ const httpServer = new x402HTTPResourceServer(resourceServer, routes).onProtecte
 
 export const app = new Hono();
 
+// People who open the bare URL in a browser get the dashboard; agents and curl still get the JSON index.
+app.get("/", (c, next) => ((c.req.header("accept") ?? "").includes("text/html") ? c.redirect("/dashboard") : next()));
 app.get("/", (c) =>
   c.json({
     name: "Spread",

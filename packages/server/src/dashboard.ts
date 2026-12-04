@@ -181,6 +181,14 @@ body.ready #splash{opacity:0;visibility:hidden}
 @keyframes rise{to{opacity:1;transform:none}}
 .k{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .k b{color:var(--bone);font-weight:500}
+.q{position:relative;display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;margin-left:6px;border:1px solid var(--rule2);border-radius:50%;font:600 8.5px var(--mono);color:var(--mute);cursor:help;letter-spacing:0;vertical-align:1px;font-style:normal}
+.q:hover,.q:focus{color:var(--bone);border-color:var(--mute);outline:0}
+.q:after{content:attr(data-tip);position:absolute;left:-6px;top:19px;z-index:5;width:250px;padding:8px 10px;background:#141c2d;border:1px solid var(--rule2);border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.5);
+ font:400 11px/1.5 var(--serif);letter-spacing:0;text-transform:none;color:var(--bone);opacity:0;visibility:hidden;transform:translateY(-3px);transition:.15s;pointer-events:none}
+.q:hover:after,.q:focus:after{opacity:1;visibility:visible;transform:none}
+a:focus-visible,button:focus-visible{outline:2px solid var(--sky);outline-offset:2px;border-radius:2px}
+.copy{background:transparent;color:var(--mute);border:1px solid var(--rule2);margin-left:-10px}
+.copy:hover{color:var(--bone);border-color:var(--mute)}
 .empty{color:var(--faint);font-family:var(--serif);font-size:12.5px;font-weight:500}
 .big{font:300 62px/.95 var(--serif);letter-spacing:-3px;margin:10px 0 2px;font-variant-numeric:tabular-nums}
 .big small{font:500 12px var(--mono);letter-spacing:0;color:var(--mute);margin-left:6px}
@@ -254,7 +262,7 @@ button{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;b
  <section class="card" id="feedc"></section>
 </main>
 <footer class="foot">
- <span>buy a signal</span><code>npm run buy -- https://spread-agent.vercel.app/signal/divergence</code>
+ <span>buy a signal</span><code id="cmd">npm run buy -- https://spread-agent.vercel.app/signal/divergence</code><button class="copy" onclick="navigator.clipboard.writeText($('cmd').textContent).then(()=>{this.textContent='copied';setTimeout(()=>this.textContent='copy',1500)})">copy</button>
  <span class="sp" id="topics"></span>
 </footer></div>
 <script>
@@ -268,6 +276,7 @@ const tx=(t,label)=>{if(!t)return"";t=String(t);const url=t.startsWith("0x")?"ht
 const REG={calm:"var(--mint)",normal:"var(--sky)",stressed:"var(--red)"};
 const STC={executed:"var(--mint)",hold:"var(--sky)","needs-approval":"var(--amber)",blocked:"var(--red)",failed:"var(--red)",skipped:"var(--mute)"};
 
+const tip=(t)=>'<i class="q" tabindex="0" role="note" aria-label="'+t+'" data-tip="'+t+'">?</i>';
 function market(m){
  const g=m.gap,r=m.regime;
  if(!g)return '<div class="k">'+esc(m.pair)+'</div><p class="empty" style="margin-top:30px">No signal sold for '+esc(m.pair)+" yet.</p>";
@@ -275,7 +284,7 @@ function market(m){
  const span=Math.max(Math.abs(g.bps)*1.35,g.costBps*1.7,25);
  const x=(b)=>((b+span)/(2*span))*100;
  const lo=Math.min(0,g.bps),hi=Math.max(0,g.bps);
- return '<div class="k"><span>'+esc(m.pair)+' · SaucerSwap vs Uniswap</span><span>as of <b>'+ago(g.at)+'</b> ago</span></div>'+
+ return '<div class="k"><span>'+esc(m.pair)+' · SaucerSwap vs Uniswap'+tip("The price gap between the two exchanges, in basis points (1 bp = 0.01%). It is only worth trading when it is wider than the hatched fee band. Regime is how volatile the last 2 hours were.")+'</span><span>as of <b>'+ago(g.at)+'</b> ago</span></div>'+
  '<div class="big">'+(g.bps>0?"+":"")+fmt(g.bps,1)+'<small>bps</small></div>'+
  '<span class="verdict '+(go?"v-go":"v-no")+'">'+(go?"beats fees · tradeable":"inside fee band")+"</span>"+
  '<div class="gauge"><div class="rail"></div>'+
@@ -291,7 +300,7 @@ function market(m){
 function record(d){
  const S=d.score,o=d.outcomes;
  const dots=o.slice().reverse().map((x)=>'<span class="dot '+(!x.counted?"x":x.hit?"h":"m")+'" title="'+esc(x.pair)+" · "+(x.counted?(x.hit?"hit":"miss"):"below fees, not counted")+(x.closedPct!=null?" · "+x.closedPct+"% closed":"")+'"></span>').join("");
- return '<div class="k"><span>Track record · HCS outcomes</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.outcomes)+'">topic ↗</a></div>'+
+ return '<div class="k"><span>Track record · HCS outcomes'+tip("Every signal sold is checked again 15 minutes later. A hit means the gap closed by at least half. Gaps smaller than the fees are not counted.")+'</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.outcomes)+'">topic ↗</a></div>'+
  (S.scored?'<div class="rate">'+fmt(S.hitRate,0)+'<small>% hit rate</small></div>':'<div class="rate" style="color:var(--faint)">–</div><p class="empty">No tradeable signal has been scored yet.</p>')+
  '<div class="dots">'+dots+"</div>"+
  '<div class="legend"><span><i style="background:var(--mint)"></i>closed ≥50% in 15 min</span><span><i style="background:var(--red)"></i>miss</span><span><i style="border:1px solid var(--rule2)"></i>below fees</span></div>'+
@@ -303,7 +312,7 @@ function revenue(d){
  const seg=(v,c)=>v.hbar?'<div style="width:'+(v.hbar/tot*100)+'%;background:'+c+'"></div>':"";
  const row=(c,label,v)=>'<div class="row"><i style="background:'+c+'"></i><span>'+label+'</span><span>'+v.count+" sale"+(v.count===1?"":"s")+"</span><b>"+fmt(v.hbar,2)+" ℏ</b></div>";
  const B=d.balances,E=d.expenses;
- return '<div class="k"><span>Revenue · HCS ledger</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.ledger)+'">ledger ↗</a></div>'+
+ return '<div class="k"><span>Revenue · HCS ledger'+tip("Every x402 payment is logged on Hedera's consensus service (HCS). Outside means real buyers; internal means our own test wallets; barter means teams we also buy from.")+'</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.ledger)+'">ledger ↗</a></div>'+
  '<div class="rev-big">'+R.outside.buyers+' <span style="font:500 13px var(--mono);letter-spacing:0;margin-left:6px;color:var(--mute)">outside buyer'+(R.outside.buyers===1?"":"s")+"</span></div>"+
  '<div class="bar">'+seg(R.outside,"var(--amber)")+seg(R.reciprocal,"var(--sky)")+seg(R.internal,"var(--rule2)")+"</div>"+
  '<div class="rows">'+row("var(--amber)","outside",R.outside)+row("var(--sky)","barter (reciprocal)",R.reciprocal)+row("var(--rule2)","internal (our test wallets)",R.internal)+"</div>"+
@@ -317,7 +326,7 @@ function agent(d){
  const tradeH=t?'<div class="dec" style="--c:'+tc+'"><div class="st">'+esc(t.status)+(t.pair?' <span style="font:11px var(--mono);color:var(--mute)">'+esc(t.pair)+"</span>":"")+'</div><div class="why">'+esc(t.reason)+'</div><div class="meta">'+ago(t.at)+" ago "+tx(t.tx)+"</div></div>":'<p class="empty" style="margin-top:10px">The trader hasn\\'t made a decision yet.</p>';
  const trH=tr?'<div class="dec" style="--c:'+(STC[tr.action]||"var(--mint)")+'"><div class="st">'+esc(tr.action)+' <span style="font:11px var(--mono);color:var(--mute)">'+fmt(Number(tr.ethBefore),4)+" ETH · "+fmt(Number(tr.usdcBefore),0)+' USDC</span></div><div class="why">'+esc(tr.reason)+'</div><div class="meta">'+ago(tr.at)+" ago "+tx(tr.tx)+"</div></div>":'<p class="empty">No treasury check yet.</p>';
  const pend=d.pending.map((p)=>'<div class="pend"><span>'+esc(p.side)+" "+esc(p.sizeHbar)+" ℏ · "+esc(p.pair)+" · edge "+esc(p.edgeBps)+' bps</span><button onclick="approve(\\''+esc(p.approvalId)+'\\')">approve</button></div>').join("");
- return '<div class="k"><span>The agent · decisions on HCS</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.decisions)+'">topic ↗</a></div>'+
+ return '<div class="k"><span>The agent · decisions on HCS'+tip("Spread trades and rebalances its own treasury. Every decision is published with its reason, including the trades it chose to skip.")+'</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.decisions)+'">topic ↗</a></div>'+
  '<div class="k" style="margin-top:8px"><span>trader · SaucerSwap testnet</span><a href="/trader" target="_blank">rules ↗</a></div>'+tradeH+pend+
  '<div class="k" style="margin-top:12px"><span>treasury · Uniswap, Sepolia</span></div>'+trH;
 }
@@ -327,7 +336,7 @@ function feed(d){
   if(s.product==="regime")v='<span class="reg" style="--c:'+(REG[s.regime]||"var(--faint)")+'">'+esc(s.regime)+"</span> "+fmt(s.annualVolPct,0)+"% vol";
   else v='<span class="'+(s.divergenceBps>0?"pos":"neg")+'">'+(s.divergenceBps>0?"+":"")+fmt(s.divergenceBps,1)+" bps</span>"+(s.costBps!=null?' <span style="color:var(--faint)">/ '+s.costBps+"</span>":"");
   return '<div class="fi"><span class="t">'+ago(s.at)+'</span><span class="p">'+esc(s.pair)+"</span><span>"+v+'</span><span class="x">'+esc(s.kind==="trial"?"trial":s.product||"divergence")+"</span></div>"}).join("");
- return '<div class="k"><span>Signals sold</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.signals)+'">topic ↗</a></div>'+
+ return '<div class="k"><span>Signals sold'+tip("The most recent paid calls, newest first. Open the topic to check each one on HashScan.")+'</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.signals)+'">topic ↗</a></div>'+
  (items?'<div class="feed">'+items+"</div>":'<p class="empty" style="margin-top:10px">Nothing sold yet.</p>');
 }
 
