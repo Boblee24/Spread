@@ -11,6 +11,7 @@ import { regime } from "./regime.js";
 import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { hitRate, scoreDue } from "./scorer.js";
+import { brief } from "./rhizo.js";
 import { AGENT_ID, CHAIN_ID, IDENTITY_REGISTRY, REGISTRATION_PATH, registration } from "./erc8004.js";
 import { ENS_NAME } from "./ens.js";
 import { syncEns } from "./ens-sync.js";
@@ -23,6 +24,7 @@ import { DASHBOARD_HTML, dashboardData } from "./dashboard.js";
 const NETWORK = (process.env.X402_NETWORK || "hedera:testnet") as Network;
 const PAY_TO = must("HEDERA_ACCOUNT_ID");
 const PRICE = process.env.PRICE_TINYBAR || "1000000"; // 0.01 HBAR
+const BRIEF_PRICE = process.env.BRIEF_PRICE_TINYBAR || "5000000"; // 0.05 HBAR: signals plus a Rhizo read, which costs Spread $0.002
 const FACILITATOR_URL = process.env.FACILITATOR_URL || "https://api.testnet.blocky402.com";
 
 // Accounts the team controls (test buyers). Their payments are logged but marked internal.
@@ -46,20 +48,21 @@ async function trialAlreadyUsed(code: string): Promise<boolean> {
 
 const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: FACILITATOR_URL }))
   .register(NETWORK, new ExactHederaScheme())
-  .onAfterSettle(async ({ result }) => {
+  .onAfterSettle(async ({ result, requirements, paymentPayload }) => {
     if (!result.success) return;
     const internal = OWN_ACCOUNTS.has(String(result.payer));
     const reciprocal = RECIPROCAL_ACCOUNTS.has(String(result.payer));
-    console.log(`sale: ${PRICE} tinybar from ${result.payer}${internal ? " (internal)" : ""} tx ${result.transaction}`);
+    const product = new URL(String(paymentPayload.resource?.url ?? "http://x/signal/divergence")).pathname.slice(1);
+    console.log(`sale: ${requirements.amount} tinybar from ${result.payer}${internal ? " (internal)" : ""} tx ${result.transaction}`);
     await publish("ledger", {
       kind: "revenue",
       asset: "HBAR",
-      tinybar: PRICE,
+      tinybar: requirements.amount,
       from: result.payer,
       internal,
       ...(reciprocal ? { reciprocal } : {}),
       tx: result.transaction,
-      product: "signal/divergence",
+      product,
     });
   });
 
@@ -77,6 +80,13 @@ const routes = {
     mimeType: "application/json",
     serviceName: "Spread",
     tags: ["volatility", "regime", "signal", "defi", "hedera"],
+  },
+  "GET /brief": {
+    accepts: { scheme: "exact", network: NETWORK, payTo: PAY_TO, price: { asset: "0.0.0", amount: BRIEF_PRICE } },
+    description: "Fresh signed signals for every pair plus a two-sentence plain-English read, written by an LLM Spread buys per call from Rhizo over x402.",
+    mimeType: "application/json",
+    serviceName: "Spread",
+    tags: ["price", "signal", "defi", "llm", "hedera"],
   },
 };
 
@@ -97,6 +107,7 @@ app.get("/", (c) =>
     paid: {
       "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
       "GET /signal/regime?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
+      "GET /brief": `${Number(BRIEF_PRICE) / 1e8} HBAR (${NETWORK})`,
     },
     free: ["GET /dashboard", "GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`],
     pairs,
@@ -222,3 +233,12 @@ function must(name: string): string {
   if (!v || v.includes("xxxxx")) throw new Error(`Set ${name} in .env`);
   return v;
 }
+
+app.get("/brief", async (c) => {
+  const results = await Promise.allSettled(pairs.map((p) => computeSignal(p)));
+  const signals = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  if (!signals.length) return c.json({ error: "no fresh quotes right now" }, 503);
+  await Promise.all(signals.map((s) => publish("signals", { kind: "sold", product: "brief", ...s })));
+  const read = await brief(signals).catch((e) => ({ error: String((e as Error).message) }));
+  return c.json({ signals, brief: read });
+});
