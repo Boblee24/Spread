@@ -2,6 +2,15 @@
 
 Short log of why things are the way they are. Newest first.
 
+## 4 Dec (morning): the trader
+
+- **It trades on edge, not on the raw gap.** Edge = gap minus round-trip fees, and it needs 10 bps of it. That is the same fee rule the scorer uses, so the trader never acts on a signal the track record wouldn't count.
+- **Guardrails are checked in a fixed order:** per-trade cap (refuse), daily cap (refuse), cooldown (wait), then approval above 3 HBAR (ask a human). A refused trade is logged with the rule it broke, so the HCS trail shows the "no" as well as the "yes".
+- **Approval re-checks everything.** By the time a human approves, the gap may be gone, so approval recomputes the signal and runs the guardrails again. After 30 minutes the proposal expires.
+- **No database.** Caps and cooldown are read back from the decisions topic, as the scorer does with outcomes. The trade-off: a mirror node delay of a few seconds could let two runs overlap, which the hourly beat makes unlikely.
+- **Testnet stand-in, said plainly.** SaucerSwap testnet has no pools that follow real ETH or BTC prices, so the trader takes the SaucerSwap leg as HBAR/USDC. The decision logic is the same as it would be on mainnet; only the pool differs.
+- **Things the docs didn't tell us:** swaps paid out to the account's long-zero address failed with `INVALID_ALIAS_KEY` (the account has an EVM alias, so payouts must go to `0xb33D…`), and contract payouts need the token associated explicitly even with unlimited auto-association. Found by reading the failed call's actions on the mirror node, then simulating with `eth_call` before spending again.
+
 ## 3 Dec (night): spread.eth on ENSv2
 
 - **ENSv2 on Sepolia**, not the legacy v1 contracts: the ENS prize is for ENSv2, and the docs mark v1 Sepolia as no longer used.
