@@ -4,6 +4,8 @@ An agent that sells signed cross-venue price signals to other agents over x402 o
 
 Spread compares the same asset on two venues, **SaucerSwap** (Hedera) and **Uniswap v3** (Ethereum), and sells the gap in basis points, with a confidence score, for 0.01 HBAR per call. Every sale settles on Hedera testnet through the Blocky402 facilitator.
 
+Each signal is a tradable claim, not just a data point: it says whether the gap beats the round-trip pool fees (`tradeable`), and once its horizon passes it is scored hit or miss in public on HCS. Spread also runs its own Uniswap treasury swaps.
+
 Built at ETHGlobal Agentic Markets (Dec 2026), Building from Scratch track.
 
 ## Try it
@@ -106,6 +108,8 @@ npx tsx --env-file=.env packages/server/src/scripts/ens-resolve.ts   # read spre
 ## Track record
 
 Every sold signal is scored 15 minutes later: a **hit** means at least half of the gap closed (or it flipped). Only gaps bigger than the round-trip pool fees are scored (ETH 20 bps, BTC 45 bps; each signal carries `costBps` and `tradeable`). Smaller gaps can't be traded away, so they make no claim to close. Outcomes go to the HCS outcomes topic, and `GET /track-record` shows the hit rate, sales and outside buyers, all read from HCS. A GitHub Action calls `POST /score` every 10 minutes.
+
+Sales from teams Spread also buys from (a barter) are listed as `reciprocalSales`, apart from `outsideSales`, until Hedera confirms that cross-team buying counts as outside revenue.
 
 ## Economic model
 
