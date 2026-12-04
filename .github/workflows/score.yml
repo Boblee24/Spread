@@ -9,4 +9,5 @@ jobs:
   score:
     runs-on: ubuntu-latest
     steps:
-      - run: curl -fsS -X POST --max-time 60 -H "x-score-token: ${{ secrets.SCORE_TOKEN }}" https://spread-agent.vercel.app/score
+      - run: |
+          curl -fsS -X POST --max-time 60 -H "x-score-token: ${{ secrets.SCORE_TOKEN }}" https://spread-agent.vercel.app/score
