@@ -21,6 +21,7 @@ export function registration(payTo: string, priceTinybar: string) {
       { name: "web", endpoint: `${BASE_URL}/` },
       { name: "x402", endpoint: `${BASE_URL}/signal/divergence`, network: "hedera:testnet", payTo, asset: "HBAR", amount: priceTinybar },
       { name: "x402", endpoint: `${BASE_URL}/signal/regime`, network: "hedera:testnet", payTo, asset: "HBAR", amount: priceTinybar },
+      { name: "x402", endpoint: `${BASE_URL}/brief`, network: "hedera:testnet", payTo, asset: "HBAR", amount: process.env.BRIEF_PRICE_TINYBAR || "5000000" },
       { name: "trader", endpoint: `${BASE_URL}/trader` },
       { name: "track-record", endpoint: `${BASE_URL}/track-record` },
       { name: "ENS", endpoint: ENS_NAME, chain: "sepolia" },
