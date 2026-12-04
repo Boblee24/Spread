@@ -112,31 +112,63 @@ export async function dashboardData(own: Set<string>, reciprocal: Set<string>) {
 
 const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
+// The split-coin mark, inline so it can animate: two halves of a platinum coin pulled apart, an S
+// written in one stroke, and a vermilion cut where the halves part. Same geometry as /brand/mark.svg.
+const S_PATH = "M326 178C312 150 284 136 252 136C212 136 186 158 186 190C186 226 218 240 256 252C296 264 330 280 330 322C330 356 300 378 258 378C222 378 194 362 180 334";
+function mark(id: string, cls: string, size = 34) {
+  const half = (clip: string, part: string, dx: number) =>
+    `<g class="${part}" style="transform:translate(${dx}px,0)"><g clip-path="url(#${clip}${id})"><circle cx="256" cy="256" r="184" fill="url(#g${id})"/><circle cx="256" cy="256" r="184" fill="url(#l${id})"/>` +
+    `<circle class="ring" pathLength="1" cx="256" cy="256" r="156" fill="none" stroke="#c9a35c" stroke-width="3"/><path class="s" pathLength="1" d="${S_PATH}" stroke-width="40"/></g></g>`;
+  return `<svg class="coin ${cls}" viewBox="0 0 512 512" width="${size}" height="${size}" style="overflow:visible" aria-hidden="true"><defs>` +
+    `<linearGradient id="g${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#c4c9d1"/><stop offset="1" stop-color="#6f7682"/></linearGradient>` +
+    `<radialGradient id="l${id}" cx=".3" cy=".25" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
+    `<clipPath id="t${id}"><rect x="-200" width="912" height="246"/></clipPath><clipPath id="b${id}"><rect x="-200" y="266" width="912" height="246"/></clipPath></defs>` +
+    half("t", "top", -28) + half("b", "bot", 28) +
+    `<rect class="cut" x="96" y="252.5" width="320" height="7" rx="3.5" fill="#e5482d"/></svg>`;
+}
+
 export const DASHBOARD_HTML = /* html */ `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Spread · the gap, live</title>
 <meta name="description" content="Spread sells signed SaucerSwap vs Uniswap price gaps to agents over x402 on Hedera. Every sale, outcome and decision is public on HCS.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#0a0e18"><meta property="og:title" content="Spread · signed price gaps for agents"><meta property="og:description" content="SaucerSwap vs Uniswap gaps, sold over x402 on Hedera. Every sale, outcome and decision is public on HCS.">
+<meta property="og:image" content="https://spread-agent.vercel.app/og.png"><meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
- --ink:#0c0b09;--ink2:#14120f;--rule:#2a2620;--rule2:#3a342b;
- --bone:#ece4d4;--mute:#8d8576;--faint:#5c564b;
- --amber:#ffb224;--amber-d:#7a5410;--mint:#5fd4a0;--red:#ff5c45;--sky:#8fb8ff;
- --serif:"Fraunces",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+ --ink:#0a0e18;--ink2:#0f1522;--rule:#1d2536;--rule2:#2c3649;
+ --bone:#eef0f3;--mute:#8a93a6;--faint:#566079;
+ --amber:#c9a35c;--amber-d:#5e4c2c;--mint:#6cc9a1;--red:#e5482d;--sky:#9cc0e6;
+ --serif:"Manrope",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
 }
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;background:var(--ink);color:var(--bone);font:11.5px/1.45 var(--mono);-webkit-font-smoothing:antialiased}
 body{background:
- radial-gradient(1100px 500px at 78% -10%,rgba(255,178,36,.07),transparent 60%),
- radial-gradient(800px 420px at -5% 110%,rgba(95,212,160,.05),transparent 60%),var(--ink)}
-body:after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
+ radial-gradient(1100px 520px at 80% -12%,rgba(156,192,230,.09),transparent 60%),
+ radial-gradient(700px 420px at -5% 110%,rgba(201,163,92,.05),transparent 60%),var(--ink)}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--faint)}a:hover{color:var(--amber);border-color:var(--amber)}
 .app{height:100vh;display:grid;grid-template-rows:auto 1fr auto;padding:14px 22px 10px;gap:12px;max-width:1480px;margin:0 auto}
 .mast{display:flex;align-items:flex-end;gap:18px;border-bottom:1px solid var(--rule);padding-bottom:9px}
-.logo{font:italic 500 30px/0.9 var(--serif);letter-spacing:-.5px;font-variation-settings:"opsz" 144}
-.logo i{color:var(--amber);font-style:normal}
+.brand{display:flex;align-items:center;gap:9px;border:0;color:var(--bone)}.brand:hover{color:var(--bone)}
+.brand span{font:800 25px/1 var(--serif);letter-spacing:-.05em}
+.coin .s{fill:none;stroke:var(--ink);stroke-opacity:.9;stroke-linecap:butt;stroke-linejoin:round}
+.idle .top{animation:idleTop 6s ease-in-out infinite}.idle .bot{animation:idleBot 6s ease-in-out infinite}
+@keyframes idleTop{0%,100%{transform:translate(-28px,0)}50%{transform:translate(-38px,0)}}
+@keyframes idleBot{0%,100%{transform:translate(28px,0)}50%{transform:translate(38px,0)}}
+#splash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--ink);transition:opacity .6s,visibility .6s}
+#splash p{font:500 10px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+body.ready #splash{opacity:0;visibility:hidden}
+.intro .top{animation:inTop 1s cubic-bezier(.2,.8,.2,1) both}.intro .bot{animation:inBot 1s cubic-bezier(.2,.8,.2,1) both}
+.intro .s{stroke-dasharray:1;stroke-dashoffset:1;animation:write 1.3s .45s cubic-bezier(.65,0,.35,1) forwards}
+.intro .ring{stroke-dasharray:1;stroke-dashoffset:1;animation:write 1.1s .2s ease-out forwards}
+.intro .cut{transform-origin:256px 256px;animation:cut .5s 1.55s cubic-bezier(.2,.8,.2,1) both}
+@keyframes inTop{from{transform:translate(-120px,-14px);opacity:0}to{transform:translate(-28px,0);opacity:1}}
+@keyframes inBot{from{transform:translate(120px,14px);opacity:0}to{transform:translate(28px,0);opacity:1}}
+@keyframes write{to{stroke-dashoffset:0}}@keyframes cut{from{transform:scaleX(0)}}
 .dek{color:var(--mute);max-width:430px;font-size:11px}
 .nav{margin-left:auto;display:flex;gap:14px;align-items:center;color:var(--mute);flex-wrap:wrap;justify-content:flex-end}
 .live{display:inline-flex;align-items:center;gap:6px;color:var(--bone)}
@@ -144,13 +176,13 @@ a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--faint)}a:hov
 @keyframes pulse{70%{box-shadow:0 0 0 7px rgba(95,212,160,0)}100%{box-shadow:0 0 0 0 rgba(95,212,160,0)}}
 .grid{display:grid;grid-template-columns:1fr 1fr .92fr;grid-template-rows:minmax(0,1.05fr) minmax(0,1fr);gap:12px;min-height:0}
 .card{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.018),transparent 40%),var(--ink2);border:1px solid var(--rule);
- border-radius:3px;padding:12px 14px;min-height:0;overflow:hidden;display:flex;flex-direction:column;opacity:0;transform:translateY(6px);animation:rise .6s cubic-bezier(.2,.7,.2,1) forwards}
+ border-radius:6px;padding:12px 14px;min-height:0;overflow:hidden;display:flex;flex-direction:column;opacity:0;transform:translateY(6px);animation:rise .6s cubic-bezier(.2,.7,.2,1) forwards}
 .card:nth-child(2){animation-delay:.06s}.card:nth-child(3){animation-delay:.12s}.card:nth-child(4){animation-delay:.18s}.card:nth-child(5){animation-delay:.24s}.card:nth-child(6){animation-delay:.3s}
 @keyframes rise{to{opacity:1;transform:none}}
 .k{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .k b{color:var(--bone);font-weight:500}
-.empty{color:var(--faint);font-style:italic;font-family:var(--serif);font-size:13px}
-.big{font:300 64px/.95 var(--serif);font-variation-settings:"opsz" 144;letter-spacing:-2px;margin:10px 0 2px;font-variant-numeric:tabular-nums}
+.empty{color:var(--faint);font-family:var(--serif);font-size:12.5px;font-weight:500}
+.big{font:300 62px/.95 var(--serif);letter-spacing:-3px;margin:10px 0 2px;font-variant-numeric:tabular-nums}
 .big small{font:500 12px var(--mono);letter-spacing:0;color:var(--mute);margin-left:6px}
 .verdict{align-self:flex-start;display:inline-block;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;padding:2px 7px;border:1px solid currentColor;border-radius:2px}
 .v-go{color:var(--amber)}.v-no{color:var(--faint)}
@@ -168,7 +200,7 @@ a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--faint)}a:hov
 .mk-foot b{color:var(--bone);font-weight:500}
 .reg{display:inline-flex;align-items:center;gap:5px}
 .reg:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,var(--faint))}
-.rate{font:300 74px/.9 var(--serif);letter-spacing:-3px;margin:8px 0 0;font-variation-settings:"opsz" 144}
+.rate{font:300 72px/.9 var(--serif);letter-spacing:-4px;margin:8px 0 0}
 .rate small{font:500 12px var(--mono);letter-spacing:0;color:var(--mute)}
 .dots{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 8px}
 .dot{width:11px;height:11px;border-radius:2px;background:var(--rule2)}
@@ -176,7 +208,7 @@ a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--faint)}a:hov
 .legend{display:flex;gap:12px;color:var(--faint);font-size:9.5px;flex-wrap:wrap}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .note{color:var(--mute);font-size:10.5px;margin-top:auto;padding-top:8px}
-.rev-big{font:300 40px/1 var(--serif);letter-spacing:-1px;margin:8px 0 2px}
+.rev-big{font:300 40px/1 var(--serif);letter-spacing:-2px;margin:8px 0 2px}
 .bar{display:flex;height:8px;border-radius:1px;overflow:hidden;background:var(--rule);margin:10px 0 8px}
 .bar div{height:100%;animation:grow .9s .4s both;transform-origin:left}
 .rows{display:grid;gap:4px}
@@ -184,10 +216,10 @@ a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--faint)}a:hov
 .row i{width:8px;height:8px;border-radius:2px}
 .row b{color:var(--bone);font-weight:500;text-align:right;min-width:52px}
 .split2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto;border-top:1px solid var(--rule);padding-top:8px}
-.mini .v{font:400 18px var(--serif);margin-top:2px}
+.mini .v{font:500 18px var(--serif);letter-spacing:-.5px;margin-top:2px}
 .mini .s{color:var(--faint);font-size:9.5px}
 .dec{border-left:2px solid var(--c,var(--rule2));padding:2px 0 2px 10px;margin-top:9px}
-.dec .st{font:italic 400 19px var(--serif);color:var(--c,var(--bone))}
+.dec .st{font:600 17px var(--serif);letter-spacing:-.3px;color:var(--c,var(--bone))}
 .dec .why{color:var(--mute);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .dec .meta{color:var(--faint);font-size:10px;margin-top:3px}
 .pend{margin-top:8px;padding:6px 8px;border:1px dashed var(--amber-d);color:var(--amber);display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -206,10 +238,10 @@ button{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;b
  .card{min-height:0} .note,.split2{margin-top:10px} .big{font-size:52px}.rate{font-size:60px}.feed{max-height:260px}
  .foot code{display:block;overflow-x:auto;white-space:nowrap;max-width:100%}.foot .sp{margin-left:0}
 }
-@media (prefers-reduced-motion:reduce){*{animation:none!important}.card{opacity:1;transform:none}}
-</style></head><body><div class="app">
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.card{opacity:1;transform:none}.coin .s,.coin .ring{stroke-dashoffset:0!important}.coin .top{transform:translate(-28px,0)}.coin .bot{transform:translate(28px,0)}}
+</style></head><body><div id="splash">${mark("s", "intro", 132)}<p>reading Hedera</p></div><div class="app">
 <header class="mast">
- <div class="logo">Spread<i>.</i></div>
+ <a class="brand" href="/dashboard" aria-label="Spread">${mark("h", "idle")}<span>spread</span></a>
  <div class="dek">Signed price gaps between SaucerSwap (Hedera) and Uniswap, sold to agents over x402. Every sale, outcome and decision is public on HCS.</div>
  <nav class="nav" id="nav"><span class="live" id="live">live</span></nav>
 </header>
@@ -315,5 +347,6 @@ async function load(){
  $("topics").innerHTML="hedera "+esc(d.agent.network)+" · ens "+(d.ens["updated-at"]?"updated "+ago(d.ens["updated-at"])+" ago":"–");
 }
 setInterval(()=>{const l=$("live");if(l&&fetchedAt)l.textContent="live · "+ago(new Date(fetchedAt).toISOString())},1000);
-load().catch(console.error);setInterval(()=>load().catch(console.error),30000);
+const introDone=new Promise((r)=>setTimeout(r,matchMedia("(prefers-reduced-motion:reduce)").matches?0:2000));
+Promise.allSettled([load(),introDone]).then(()=>document.body.classList.add("ready"));setInterval(()=>load().catch(console.error),30000);
 </script></body></html>`;
