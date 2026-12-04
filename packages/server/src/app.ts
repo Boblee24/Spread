@@ -20,6 +20,7 @@ import { syncEns } from "./ens-sync.js";
 import { rebalance } from "./treasury.js";
 import { approve, RULES, runTrader } from "./trader.js";
 import { DASHBOARD_HTML, dashboardData } from "./dashboard.js";
+import { DOCS_HTML } from "./docs.js";
 import { BRAND } from "./brand.js";
 
 // The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
@@ -123,7 +124,8 @@ app.get("/", (c) =>
       "GET /signal/regime?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
       "GET /brief": `${Number(BRIEF_PRICE) / 1e8} HBAR (${NETWORK})`,
     },
-    free: ["GET /dashboard", "GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`, "GET /.well-known/ucp"],
+    docs: `${BASE_URL}/docs`,
+    free: ["GET /dashboard", "GET /docs", "GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`, "GET /.well-known/ucp"],
     pairs,
     payTo: PAY_TO,
     signer: signerAddress,
@@ -224,6 +226,7 @@ app.get("/og.png", brandFile("og.png"));
 
 // The live dashboard (for people) and the JSON behind it.
 app.get("/dashboard", (c) => c.html(DASHBOARD_HTML));
+app.get("/docs", (c) => c.html(DOCS_HTML));
 app.get("/dashboard/data", async (c) => c.json(await dashboardData(OWN_ACCOUNTS, swapPartners(await readTopic("ledger", 100).catch(() => [])))));
 
 // Retries are free. A buyer whose client times out and resends the same PAYMENT-SIGNATURE, or the

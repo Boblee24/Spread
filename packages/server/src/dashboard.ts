@@ -115,7 +115,7 @@ const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(
 // The split-coin mark, inline so it can animate: two halves of a platinum coin pulled apart, an S
 // written in one stroke, and a vermilion cut where the halves part. Same geometry as /brand/mark.svg.
 const S_PATH = "M326 178C312 150 284 136 252 136C212 136 186 158 186 190C186 226 218 240 256 252C296 264 330 280 330 322C330 356 300 378 258 378C222 378 194 362 180 334";
-function mark(id: string, cls: string, size = 34) {
+export function mark(id: string, cls: string, size = 34) {
   const half = (clip: string, part: string, dx: number) =>
     `<g class="${part}" style="transform:translate(${dx}px,0)"><g clip-path="url(#${clip}${id})"><circle cx="256" cy="256" r="184" fill="url(#g${id})"/><circle cx="256" cy="256" r="184" fill="url(#l${id})"/>` +
     `<circle class="ring" pathLength="1" cx="256" cy="256" r="156" fill="none" stroke="#c9a35c" stroke-width="3"/><path class="s" pathLength="1" d="${S_PATH}" stroke-width="40"/></g></g>`;
@@ -350,6 +350,7 @@ async function load(){
   '<a target="_blank" rel="noopener" href="'+hs("account/"+d.agent.account)+'">'+esc(d.agent.account)+"</a>"+
   '<a target="_blank" rel="noopener" href="https://sepolia.app.ens.domains/'+esc(d.agent.ens)+'">'+esc(d.agent.ens)+"</a>"+
   '<a target="_blank" href="/.well-known/agent-registration.json">ERC-8004 #'+d.agent.erc8004+"</a>"+
+  '<a href="/docs">docs</a>'+
   '<a target="_blank" rel="noopener" href="https://github.com/Boblee24/Spread">GitHub</a>';
  $("m0").innerHTML=market(d.markets[0]);$("m1").innerHTML=market(d.markets[1]);
  $("rec").innerHTML=record(d);$("rev").innerHTML=revenue(d);$("agent").innerHTML=agent(d);$("feedc").innerHTML=feed(d);
