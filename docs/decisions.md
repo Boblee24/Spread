@@ -2,6 +2,14 @@
 
 Short log of why things are the way they are. Newest first.
 
+## 4 Dec (morning): the volatility regime
+
+- **Source: the Uniswap v3 oracle.** `observe()` gives cumulative ticks, so one call returns 2 hours of 5-minute TWAPs with no API key and nothing to trust but the pool. TWAPs smooth the path, so this reads a little below tick-by-tick volatility.
+- **Why 2 hours:** the ETH pool's oracle only reaches back a few hours (BTC's about 6), so a longer window, or comparing today with yesterday, isn't possible on-chain. That's also why the bands are fixed per asset rather than relative.
+- **Bands are a first guess.** 5-minute returns annualise higher than daily ones; the first live reading was ETH 106% and BTC 139%, a genuinely fast morning (ETH swung about 2% in two hours). The bands get tuned once enough outcomes are scored per regime.
+- **The trader blocks only "stressed",** not "normal": "calm only" would almost never trade, and the edge and confidence rules already filter weak signals.
+- **Sold separately** at `/signal/regime` rather than added to every divergence signal, so the divergence body (and old signatures) stay the same and buyers pay only for what they use.
+
 ## 4 Dec (morning): the trader
 
 - **It trades on edge, not on the raw gap.** Edge = gap minus round-trip fees, and it needs 10 bps of it. That is the same fee rule the scorer uses, so the trader never acts on a signal the track record wouldn't count.
