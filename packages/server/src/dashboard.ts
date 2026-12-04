@@ -5,11 +5,15 @@ import { accountId, network } from "./hedera.js";
 import { hitRate } from "./scorer.js";
 import { ENS_NAME, LIVE_KEYS } from "./ens.js";
 import { AGENT_ID } from "./erc8004.js";
+import { type Pair, roundTripFeeBps } from "./prices.js";
+import { pairs } from "./signal.js";
 
 // The live dashboard: one public page, all of it read from HCS, the mirror node and ENS.
-// Nothing here is stored by Spread; every number links back to where it can be checked.
+// Nothing here is stored by Spread, nothing is computed for show; every number links back to
+// where it can be checked. Where there is no data yet, the page says so.
 
 const MIRROR = network === "mainnet" ? "https://mainnet.mirrornode.hedera.com" : "https://testnet.mirrornode.hedera.com";
+const CIRCLE_USDC = "0.0.429274";
 const sep = createPublicClient({ chain: sepolia, transport: http(process.env.SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com") });
 
 let ensCache: { at: number; records: Record<string, string | null> } | undefined;
@@ -21,134 +25,337 @@ async function ensRecords() {
   return ensCache.records;
 }
 
-async function hbarBalance(): Promise<number | null> {
+async function balances(): Promise<{ hbar: number | null; usdc: number | null }> {
   const r = await fetch(`${MIRROR}/api/v1/accounts/${accountId}`, { signal: AbortSignal.timeout(8_000) }).catch(() => null);
-  if (!r?.ok) return null;
-  const j = (await r.json()) as { balance?: { balance?: number } };
-  return j.balance?.balance === undefined ? null : j.balance.balance / 1e8;
+  if (!r?.ok) return { hbar: null, usdc: null };
+  const j = (await r.json()) as { balance?: { balance?: number; tokens?: Array<{ token_id: string; balance: number }> } };
+  const usdc = j.balance?.tokens?.find((t) => t.token_id === CIRCLE_USDC);
+  return { hbar: j.balance?.balance === undefined ? null : j.balance.balance / 1e8, usdc: usdc ? usdc.balance / 1e6 : null };
 }
 
+type Msg = Awaited<ReturnType<typeof readTopic>>[number];
+const num = (v: unknown) => (typeof v === "number" ? v : v === undefined || v === null ? undefined : Number(v));
+
 export async function dashboardData(own: Set<string>, reciprocal: Set<string>) {
-  const [ledger, signals, decisions, score, balance, ens] = await Promise.all([
+  const [ledger, signals, decisions, outcomes, score, bal, ens] = await Promise.all([
     readTopic("ledger", 100),
-    readTopic("signals", 30),
-    readTopic("decisions", 40),
+    readTopic("signals", 100),
+    readTopic("decisions", 60),
+    readTopic("outcomes", 60),
     hitRate(),
-    hbarBalance(),
+    balances(),
     ensRecords(),
   ]);
+
+  // The most recent published reading per pair: the gap from the last signal sold, the regime from
+  // the last regime sold or the trader's last look, whichever is newer. Each carries its age.
+  const markets = pairs.map((pair) => {
+    const gap = signals.find((m) => m.body.pair === pair && typeof m.body.divergenceBps === "number");
+    const regimeSold = signals.find((m) => m.body.pair === pair && m.body.product === "regime");
+    const regimeTrader = decisions.find((m) => m.body.kind === "trade" && m.body.pair === pair && m.body.regime);
+    const reg = [regimeSold, regimeTrader].filter(Boolean).sort((a, b) => Date.parse(b!.at) - Date.parse(a!.at))[0];
+    return {
+      pair,
+      gap: gap
+        ? {
+            at: gap.at,
+            saucerswap: num(gap.body.saucerswap),
+            uniswap: num(gap.body.uniswap),
+            bps: num(gap.body.divergenceBps)!,
+            costBps: num(gap.body.costBps) ?? roundTripFeeBps(pair as Pair),
+            confidence: num(gap.body.confidence),
+          }
+        : null,
+      regime: reg ? { at: reg.at, regime: String(reg.body.regime), vol: num(reg.body.annualVolPct), from: reg === regimeSold ? "sold" : "trader" } : null,
+    };
+  });
+
+  // Revenue, split honestly: outside buyers, our own test wallets, and teams we also buy from.
   const revenue = ledger.filter((m) => m.body.kind === "revenue");
-  const isOwn = (m: (typeof revenue)[number]) => Boolean(m.body.internal) || own.has(String(m.body.from));
-  const isRecip = (m: (typeof revenue)[number]) => Boolean(m.body.reciprocal) || reciprocal.has(String(m.body.from));
-  const outside = revenue.filter((m) => !isOwn(m) && !isRecip(m));
-  const tinybar = (ms: typeof revenue) => ms.reduce((a, m) => a + Number(m.body.tinybar ?? 0), 0) / 1e8;
+  const tagOf = (m: Msg) =>
+    m.body.internal || own.has(String(m.body.from)) ? "internal" : m.body.reciprocal || reciprocal.has(String(m.body.from)) ? "reciprocal" : "outside";
+  const split = (tag: string) => {
+    const ms = revenue.filter((m) => tagOf(m) === tag);
+    return { count: ms.length, hbar: ms.reduce((a, m) => a + Number(m.body.tinybar ?? 0), 0) / 1e8, buyers: new Set(ms.map((m) => m.body.from)).size };
+  };
   const expenses = ledger.filter((m) => m.body.kind === "expense");
-  const trades = decisions.filter((m) => m.body.kind === "trade");
-  const pending = trades.filter((m) => m.body.status === "needs-approval" && !trades.some((o) => o.body.approvalId === m.body.approvalId && o.body.status !== "needs-approval"));
+
+  const scorable = (o: Record<string, unknown>) => Math.abs(Number(o.bpsAtSignal)) > roundTripFeeBps(o.pair as Pair);
+  const trade = decisions.find((m) => m.body.kind === "trade" && !m.body.test);
+  const treasury = decisions.find((m) => m.body.kind === "treasury");
 
   return {
-    agent: { account: accountId.toString(), ens: ENS_NAME, erc8004: AGENT_ID, network },
-    totals: {
-      sales: revenue.length,
-      outsideSales: outside.length,
-      outsideBuyers: new Set(outside.map((m) => m.body.from)).size,
-      reciprocalSales: revenue.filter(isRecip).length,
-      revenueHbar: tinybar(revenue),
-      outsideRevenueHbar: tinybar(outside),
-      expenses: expenses.length,
-      balanceHbar: balance,
+    agent: { account: accountId.toString(), ens: ENS_NAME, erc8004: AGENT_ID, network, topics },
+    markets,
+    score: { scored: score.scored, hits: score.hits, hitRate: score.hitRate, avgClosedPct: score.avgClosedPct, excluded: score.excludedBelowCost },
+    outcomes: outcomes
+      .filter((m) => m.body.kind === "outcome")
+      .slice(0, 30)
+      .map((m) => ({ at: m.at, pair: m.body.pair, hit: Boolean(m.body.hit), closedPct: num(m.body.closedPct), counted: scorable(m.body) })),
+    revenue: { outside: split("outside"), internal: split("internal"), reciprocal: split("reciprocal") },
+    expenses: {
+      count: expenses.length,
+      usd: expenses.reduce((a, m) => a + Number(m.body.usd ?? 0), 0),
+      last: expenses[0] ? { at: expenses[0].at, product: expenses[0].body.product, tx: expenses[0].body.tx } : null,
     },
-    score: { scored: score.scored, hits: score.hits, hitRate: score.hitRate, avgClosedPct: score.avgClosedPct, excludedBelowCost: score.excludedBelowCost },
-    signals: signals.slice(0, 12).map((m) => ({ at: m.at, ...pick(m.body, ["kind", "product", "pair", "divergenceBps", "costBps", "tradeable", "confidence", "regime", "annualVolPct"]) })),
-    sales: revenue.slice(0, 10).map((m) => ({ at: m.at, from: m.body.from, tag: isOwn(m) ? "internal" : isRecip(m) ? "reciprocal" : "outside", product: m.body.product, tx: m.body.tx })),
-    decisions: decisions.slice(0, 12).map((m) => ({
-      at: m.at,
-      ...pick(m.body, ["kind", "status", "action", "reason", "pair", "side", "sizeHbar", "regime", "approvalId", "tx", "test"]),
-    })),
-    pending: pending.map((m) => ({ at: m.at, ...pick(m.body, ["approvalId", "pair", "side", "sizeHbar", "edgeBps", "reason"]) })),
+    balances: bal,
+    trade: trade ? { at: trade.at, ...pick(trade.body, ["status", "reason", "pair", "side", "sizeHbar", "edgeBps", "regime", "tx", "approvalId"]) } : null,
+    treasury: treasury ? { at: treasury.at, ...pick(treasury.body, ["action", "reason", "ethBefore", "usdcBefore", "tx"]) } : null,
+    pending: decisions
+      .filter((m) => m.body.status === "needs-approval" && !decisions.some((o) => o.body.approvalId === m.body.approvalId && o.body.status !== "needs-approval"))
+      .map((m) => ({ at: m.at, ...pick(m.body, ["approvalId", "pair", "side", "sizeHbar", "edgeBps"]) })),
+    feed: signals.slice(0, 14).map((m) => ({ at: m.at, ...pick(m.body, ["kind", "product", "pair", "divergenceBps", "costBps", "tradeable", "regime", "annualVolPct"]) })),
+    sales: revenue.slice(0, 6).map((m) => ({ at: m.at, from: m.body.from, tag: tagOf(m), product: m.body.product, tx: m.body.tx })),
     ens,
-    topics,
   };
 }
 
 const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
+// The split-coin mark, inline so it can animate: two halves of a platinum coin pulled apart, an S
+// written in one stroke, and a vermilion cut where the halves part. Same geometry as /brand/mark.svg.
+const S_PATH = "M326 178C312 150 284 136 252 136C212 136 186 158 186 190C186 226 218 240 256 252C296 264 330 280 330 322C330 356 300 378 258 378C222 378 194 362 180 334";
+function mark(id: string, cls: string, size = 34) {
+  const half = (clip: string, part: string, dx: number) =>
+    `<g class="${part}" style="transform:translate(${dx}px,0)"><g clip-path="url(#${clip}${id})"><circle cx="256" cy="256" r="184" fill="url(#g${id})"/><circle cx="256" cy="256" r="184" fill="url(#l${id})"/>` +
+    `<circle class="ring" pathLength="1" cx="256" cy="256" r="156" fill="none" stroke="#c9a35c" stroke-width="3"/><path class="s" pathLength="1" d="${S_PATH}" stroke-width="40"/></g></g>`;
+  return `<svg class="coin ${cls}" viewBox="0 0 512 512" width="${size}" height="${size}" style="overflow:visible" aria-hidden="true"><defs>` +
+    `<linearGradient id="g${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#c4c9d1"/><stop offset="1" stop-color="#6f7682"/></linearGradient>` +
+    `<radialGradient id="l${id}" cx=".3" cy=".25" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
+    `<clipPath id="t${id}"><rect x="-200" width="912" height="246"/></clipPath><clipPath id="b${id}"><rect x="-200" y="266" width="912" height="246"/></clipPath></defs>` +
+    half("t", "top", -28) + half("b", "bot", 28) +
+    `<rect class="cut" x="96" y="252.5" width="320" height="7" rx="3.5" fill="#e5482d"/></svg>`;
+}
+
 export const DASHBOARD_HTML = /* html */ `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Spread · live</title>
+<title>Spread · the gap, live</title>
+<meta name="description" content="Spread sells signed SaucerSwap vs Uniswap price gaps to agents over x402 on Hedera. Every sale, outcome and decision is public on HCS.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#0a0e18"><meta property="og:title" content="Spread · signed price gaps for agents"><meta property="og:description" content="SaucerSwap vs Uniswap gaps, sold over x402 on Hedera. Every sale, outcome and decision is public on HCS.">
+<meta property="og:image" content="https://spread-agent.vercel.app/og.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0d0f12;--panel:#15181d;--line:#242932;--fg:#e6e8eb;--dim:#8a919c;--ok:#4cc38a;--bad:#e5484d;--warn:#f5a524;--acc:#7aa2f7}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--fg);font:12px/1.4 ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
-a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
-.wrap{max-width:1400px;margin:0 auto;padding:12px 16px;display:grid;gap:10px;grid-template-rows:auto auto 1fr auto;height:100vh}
-header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
-h1{font-size:16px;margin:0;letter-spacing:.3px}.tag{color:var(--dim)}
-.links{margin-left:auto;display:flex;gap:12px;flex-wrap:wrap}
-.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
-.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-.tile b{display:block;font-size:18px;font-variant-numeric:tabular-nums;margin-top:2px}
-.tile span{color:var(--dim);font-size:11px}
-.cols{display:grid;grid-template-columns:1.1fr 1.3fr 1fr;gap:10px;min-height:0}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow:auto;min-height:0}
-.panel h2{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--dim);margin:0 0 6px;display:flex;justify-content:space-between}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-td{padding:3px 4px;border-top:1px solid var(--line);vertical-align:top;white-space:nowrap}
-td.w{white-space:normal;color:var(--dim)}
-.pill{display:inline-block;padding:0 6px;border-radius:9px;font-size:10.5px;border:1px solid var(--line)}
-.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.dim{color:var(--dim)}
-.foot{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-code{font:11px ui-monospace,SFMono-Regular,Consolas,monospace;background:#0a0c0f;border:1px solid var(--line);border-radius:6px;padding:6px 8px;display:block;overflow-x:auto;white-space:nowrap}
-button{background:var(--acc);color:#0d0f12;border:0;border-radius:5px;padding:2px 8px;font:inherit;cursor:pointer}
-@media (max-width:900px){.tiles{grid-template-columns:repeat(3,1fr)}.cols,.foot{grid-template-columns:1fr}.wrap{height:auto}}
-</style></head><body><div class="wrap">
-<header><h1>Spread</h1><span class="tag">signed SaucerSwap vs Uniswap price gaps, sold to agents over x402 on Hedera</span>
-<span class="links" id="links"></span></header>
-<section class="tiles" id="tiles"></section>
-<section class="cols">
- <div class="panel"><h2>Signals sold <a id="sigTopic" target="_blank">HCS</a></h2><table id="signals"></table></div>
- <div class="panel"><h2>Agent decisions: trader &amp; treasury <a id="decTopic" target="_blank">HCS</a></h2><div id="pending"></div><table id="decisions"></table></div>
- <div class="panel"><h2>Sales <a id="ledTopic" target="_blank">HCS ledger</a></h2><table id="sales"></table>
-  <h2 style="margin-top:10px">spread.eth (live records) <a id="ensLink" target="_blank">ENS</a></h2><table id="ens"></table></div>
-</section>
-<section class="foot">
- <div><span class="dim">Buy a signal (Hedera testnet ECDSA account in .env):</span><code>npm run buy -- https://spread-agent.vercel.app/signal/divergence</code></div>
- <div><span class="dim">From Claude Code (MCP):</span><code>claude mcp add spread -e HEDERA_ACCOUNT_ID=0.0.xxxx -e HEDERA_PRIVATE_KEY=&lt;key&gt; -- npx tsx ./packages/mcp/src/index.ts</code></div>
-</section></div>
+:root{
+ --ink:#0a0e18;--ink2:#0f1522;--rule:#1d2536;--rule2:#2c3649;
+ --bone:#eef0f3;--mute:#8a93a6;--faint:#566079;
+ --amber:#c9a35c;--amber-d:#5e4c2c;--mint:#6cc9a1;--red:#e5482d;--sky:#9cc0e6;
+ --serif:"Manrope",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--ink);color:var(--bone);font:11.5px/1.45 var(--mono);-webkit-font-smoothing:antialiased}
+body{background:
+ radial-gradient(1100px 520px at 80% -12%,rgba(156,192,230,.09),transparent 60%),
+ radial-gradient(700px 420px at -5% 110%,rgba(201,163,92,.05),transparent 60%),var(--ink)}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--faint)}a:hover{color:var(--amber);border-color:var(--amber)}
+.app{height:100vh;display:grid;grid-template-rows:auto 1fr auto;padding:14px 22px 10px;gap:12px;max-width:1480px;margin:0 auto}
+.mast{display:flex;align-items:flex-end;gap:18px;border-bottom:1px solid var(--rule);padding-bottom:9px}
+.brand{display:flex;align-items:center;gap:9px;border:0;color:var(--bone)}.brand:hover{color:var(--bone)}
+.brand span{font:800 25px/1 var(--serif);letter-spacing:-.05em}
+.coin .s{fill:none;stroke:var(--ink);stroke-opacity:.9;stroke-linecap:butt;stroke-linejoin:round}
+.idle .top{animation:idleTop 6s ease-in-out infinite}.idle .bot{animation:idleBot 6s ease-in-out infinite}
+@keyframes idleTop{0%,100%{transform:translate(-28px,0)}50%{transform:translate(-38px,0)}}
+@keyframes idleBot{0%,100%{transform:translate(28px,0)}50%{transform:translate(38px,0)}}
+#splash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--ink);transition:opacity .6s,visibility .6s}
+#splash p{font:500 10px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+body.ready #splash{opacity:0;visibility:hidden}
+.intro .top{animation:inTop 1s cubic-bezier(.2,.8,.2,1) both}.intro .bot{animation:inBot 1s cubic-bezier(.2,.8,.2,1) both}
+.intro .s{stroke-dasharray:1;stroke-dashoffset:1;animation:write 1.3s .45s cubic-bezier(.65,0,.35,1) forwards}
+.intro .ring{stroke-dasharray:1;stroke-dashoffset:1;animation:write 1.1s .2s ease-out forwards}
+.intro .cut{transform-origin:256px 256px;animation:cut .5s 1.55s cubic-bezier(.2,.8,.2,1) both}
+@keyframes inTop{from{transform:translate(-120px,-14px);opacity:0}to{transform:translate(-28px,0);opacity:1}}
+@keyframes inBot{from{transform:translate(120px,14px);opacity:0}to{transform:translate(28px,0);opacity:1}}
+@keyframes write{to{stroke-dashoffset:0}}@keyframes cut{from{transform:scaleX(0)}}
+.dek{color:var(--mute);max-width:430px;font-size:11px}
+.nav{margin-left:auto;display:flex;gap:14px;align-items:center;color:var(--mute);flex-wrap:wrap;justify-content:flex-end}
+.live{display:inline-flex;align-items:center;gap:6px;color:var(--bone)}
+.live:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 0 rgba(95,212,160,.6);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(95,212,160,0)}100%{box-shadow:0 0 0 0 rgba(95,212,160,0)}}
+.grid{display:grid;grid-template-columns:1fr 1fr .92fr;grid-template-rows:minmax(0,1.05fr) minmax(0,1fr);gap:12px;min-height:0}
+.card{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.018),transparent 40%),var(--ink2);border:1px solid var(--rule);
+ border-radius:6px;padding:12px 14px;min-height:0;overflow:hidden;display:flex;flex-direction:column;opacity:0;transform:translateY(6px);animation:rise .6s cubic-bezier(.2,.7,.2,1) forwards}
+.card:nth-child(2){animation-delay:.06s}.card:nth-child(3){animation-delay:.12s}.card:nth-child(4){animation-delay:.18s}.card:nth-child(5){animation-delay:.24s}.card:nth-child(6){animation-delay:.3s}
+@keyframes rise{to{opacity:1;transform:none}}
+.k{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.k b{color:var(--bone);font-weight:500}
+.q{position:relative;display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;margin-left:6px;border:1px solid var(--rule2);border-radius:50%;font:600 8.5px var(--mono);color:var(--mute);cursor:help;letter-spacing:0;vertical-align:1px;font-style:normal}
+.q:hover,.q:focus{color:var(--bone);border-color:var(--mute);outline:0}
+.q:after{content:attr(data-tip);position:absolute;left:-6px;top:19px;z-index:5;width:250px;padding:8px 10px;background:#141c2d;border:1px solid var(--rule2);border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.5);
+ font:400 11px/1.5 var(--serif);letter-spacing:0;text-transform:none;color:var(--bone);opacity:0;visibility:hidden;transform:translateY(-3px);transition:.15s;pointer-events:none}
+.q:hover:after,.q:focus:after{opacity:1;visibility:visible;transform:none}
+a:focus-visible,button:focus-visible{outline:2px solid var(--sky);outline-offset:2px;border-radius:2px}
+.copy{background:transparent;color:var(--mute);border:1px solid var(--rule2);margin-left:-10px}
+.copy:hover{color:var(--bone);border-color:var(--mute)}
+.empty{color:var(--faint);font-family:var(--serif);font-size:12.5px;font-weight:500}
+.big{font:300 62px/.95 var(--serif);letter-spacing:-3px;margin:10px 0 2px;font-variant-numeric:tabular-nums}
+.big small{font:500 12px var(--mono);letter-spacing:0;color:var(--mute);margin-left:6px}
+.verdict{align-self:flex-start;display:inline-block;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;padding:2px 7px;border:1px solid currentColor;border-radius:2px}
+.v-go{color:var(--amber)}.v-no{color:var(--faint)}
+.gauge{position:relative;height:46px;margin:auto 0 8px}
+.rail{position:absolute;left:0;right:0;top:22px;height:1px;background:var(--rule2)}
+.band{position:absolute;top:13px;height:19px;background:repeating-linear-gradient(135deg,rgba(236,228,212,.07) 0 4px,transparent 4px 8px);border-left:1px dashed var(--faint);border-right:1px dashed var(--faint)}
+.gapfill{position:absolute;top:19px;height:7px;background:var(--amber);opacity:.85;transform-origin:left;animation:grow .9s .3s cubic-bezier(.2,.7,.2,1) both}
+.gapfill.dim{background:var(--mute);opacity:.45}
+@keyframes grow{from{transform:scaleX(0)}}
+.mark{position:absolute;top:4px;width:1px;height:38px;background:var(--bone)}
+.mark span{position:absolute;top:-2px;left:5px;font-size:9px;white-space:nowrap;color:var(--mute)}
+.mark.s{background:var(--amber)}.mark.s span{color:var(--amber)}
+.ticks{display:flex;justify-content:space-between;color:var(--faint);font-size:9px;margin:-4px 0 12px}
+.mk-foot{display:flex;gap:14px;flex-wrap:wrap;color:var(--mute);font-size:10.5px;margin-top:auto;border-top:1px solid var(--rule);padding-top:7px}
+.mk-foot b{color:var(--bone);font-weight:500}
+.reg{display:inline-flex;align-items:center;gap:5px}
+.reg:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,var(--faint))}
+.rate{font:300 72px/.9 var(--serif);letter-spacing:-4px;margin:8px 0 0}
+.rate small{font:500 12px var(--mono);letter-spacing:0;color:var(--mute)}
+.dots{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 8px}
+.dot{width:11px;height:11px;border-radius:2px;background:var(--rule2)}
+.dot.h{background:var(--mint)}.dot.m{background:var(--red)}.dot.x{background:transparent;border:1px solid var(--rule2)}
+.legend{display:flex;gap:12px;color:var(--faint);font-size:9.5px;flex-wrap:wrap}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.note{color:var(--mute);font-size:10.5px;margin-top:auto;padding-top:8px}
+.rev-big{font:300 40px/1 var(--serif);letter-spacing:-2px;margin:8px 0 2px}
+.bar{display:flex;height:8px;border-radius:1px;overflow:hidden;background:var(--rule);margin:10px 0 8px}
+.bar div{height:100%;animation:grow .9s .4s both;transform-origin:left}
+.rows{display:grid;gap:4px}
+.row{display:grid;grid-template-columns:10px 1fr auto auto;gap:8px;align-items:center;color:var(--mute)}
+.row i{width:8px;height:8px;border-radius:2px}
+.row b{color:var(--bone);font-weight:500;text-align:right;min-width:52px}
+.split2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto;border-top:1px solid var(--rule);padding-top:8px}
+.mini .v{font:500 18px var(--serif);letter-spacing:-.5px;margin-top:2px}
+.mini .s{color:var(--faint);font-size:9.5px}
+.dec{border-left:2px solid var(--c,var(--rule2));padding:2px 0 2px 10px;margin-top:9px}
+.dec .st{font:600 17px var(--serif);letter-spacing:-.3px;color:var(--c,var(--bone))}
+.dec .why{color:var(--mute);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dec .meta{color:var(--faint);font-size:10px;margin-top:3px}
+.pend{margin-top:8px;padding:6px 8px;border:1px dashed var(--amber-d);color:var(--amber);display:flex;justify-content:space-between;align-items:center;gap:8px}
+button{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;background:var(--amber);color:var(--ink);border:0;border-radius:2px;padding:4px 9px;cursor:pointer}
+.feed{margin-top:8px;display:grid;overflow:auto;max-height:calc(100% - 22px)}
+.fi{display:grid;grid-template-columns:34px 58px 1fr auto;gap:8px;padding:4px 0;border-top:1px solid var(--rule);align-items:baseline}
+.fi .t{color:var(--faint)}.fi .p{color:var(--bone)}.fi .x{color:var(--mute);text-align:right;font-size:10px}
+.pos{color:var(--amber)}.neg{color:var(--sky)}
+.foot{display:flex;gap:18px;align-items:center;color:var(--faint);font-size:10px;border-top:1px solid var(--rule);padding-top:8px;flex-wrap:wrap}
+.foot code{color:var(--bone);background:rgba(255,255,255,.03);border:1px solid var(--rule);padding:3px 8px;border-radius:2px}
+.foot .sp{margin-left:auto}
+@media (max-width:1100px){.app{height:auto}.grid{grid-template-columns:1fr 1fr;grid-template-rows:auto}}
+@media (max-width:700px){
+ .app{padding:12px 14px;height:auto}.grid{grid-template-columns:1fr}
+ .mast{flex-wrap:wrap}.nav{margin-left:0;justify-content:flex-start;gap:10px}.dek{display:none}
+ .card{min-height:0} .note,.split2{margin-top:10px} .big{font-size:52px}.rate{font-size:60px}.feed{max-height:260px}
+ .foot code{display:block;overflow-x:auto;white-space:nowrap;max-width:100%}.foot .sp{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}#splash{transition:none}.card{opacity:1;transform:none}.coin .s,.coin .ring{stroke-dashoffset:0!important}.coin .top{transform:translate(-28px,0)}.coin .bot{transform:translate(28px,0)}}
+</style></head><body><div id="splash">${mark("s", "intro", 132)}<p>reading Hedera</p></div><div class="app">
+<header class="mast">
+ <a class="brand" href="/dashboard" aria-label="Spread">${mark("h", "idle")}<span>spread</span></a>
+ <div class="dek">Signed price gaps between SaucerSwap (Hedera) and Uniswap, sold to agents over x402. Every sale, outcome and decision is public on HCS.</div>
+ <nav class="nav" id="nav"><span class="live" id="live">live</span></nav>
+</header>
+<main class="grid">
+ <section class="card" id="m0"></section>
+ <section class="card" id="m1"></section>
+ <section class="card" id="rec"></section>
+ <section class="card" id="rev"></section>
+ <section class="card" id="agent"></section>
+ <section class="card" id="feedc"></section>
+</main>
+<footer class="foot">
+ <span>buy a signal</span><code id="cmd">npm run buy -- https://spread-agent.vercel.app/signal/divergence</code><button class="copy" onclick="navigator.clipboard.writeText($('cmd').textContent).then(()=>{this.textContent='copied';setTimeout(()=>this.textContent='copy',1500)})">copy</button>
+ <span class="sp" id="topics"></span>
+</footer></div>
 <script>
 const $=(id)=>document.getElementById(id);
 const esc=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
-const ago=(t)=>{const s=(Date.now()-Date.parse(t))/1000;return s<90?Math.round(s)+"s":s<5400?Math.round(s/60)+"m":s<129600?Math.round(s/3600)+"h":Math.round(s/86400)+"d"};
-let NET="testnet";
+const ago=(t)=>{if(!t)return"";const s=(Date.now()-Date.parse(t))/1000;return s<90?Math.round(s)+"s":s<5400?Math.round(s/60)+"m":s<129600?Math.round(s/3600)+"h":Math.round(s/86400)+"d"};
+const fmt=(n,d=2)=>n==null||isNaN(n)?"–":Number(n).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+let NET="testnet",fetchedAt=0;
 const hs=(p)=>"https://hashscan.io/"+NET+"/"+p;
-const txLink=(tx)=>{if(!tx)return"";const t=String(tx);if(t.startsWith("0x"))return '<a target="_blank" href="https://sepolia.etherscan.io/tx/'+esc(t)+'">tx</a>';
- return '<a target="_blank" href="'+hs("transaction/"+t.replace("@","-").replace(/\\.(\\d+)$/,"-$1"))+'">tx</a>'};
-const cls=(s)=>({executed:"ok",swap:"ok","needs-approval":"warn",blocked:"bad",failed:"bad",hold:"dim",skipped:"dim"})[s]||"";
+const tx=(t,label)=>{if(!t)return"";t=String(t);const url=t.startsWith("0x")?"https://sepolia.etherscan.io/tx/"+t:hs("transaction/"+t.replace("@","-").replace(/\\.(\\d+)$/,"-$1"));return '<a target="_blank" rel="noopener" href="'+esc(url)+'">'+(label||"tx ↗")+"</a>"};
+const REG={calm:"var(--mint)",normal:"var(--sky)",stressed:"var(--red)"};
+const STC={executed:"var(--mint)",hold:"var(--sky)","needs-approval":"var(--amber)",blocked:"var(--red)",failed:"var(--red)",skipped:"var(--mute)"};
+
+const tip=(t)=>'<i class="q" tabindex="0" role="note" aria-label="'+t+'" data-tip="'+t+'">?</i>';
+function market(m){
+ const g=m.gap,r=m.regime;
+ if(!g)return '<div class="k">'+esc(m.pair)+'</div><p class="empty" style="margin-top:30px">No signal sold for '+esc(m.pair)+" yet.</p>";
+ const go=Math.abs(g.bps)>g.costBps;
+ const span=Math.max(Math.abs(g.bps)*1.35,g.costBps*1.7,25);
+ const x=(b)=>((b+span)/(2*span))*100;
+ const lo=Math.min(0,g.bps),hi=Math.max(0,g.bps);
+ return '<div class="k"><span>'+esc(m.pair)+' · SaucerSwap vs Uniswap'+tip("The price gap between the two exchanges, in basis points (1 bp = 0.01%). It is only worth trading when it is wider than the hatched fee band. Regime is how volatile the last 2 hours were.")+'</span><span>as of <b>'+ago(g.at)+'</b> ago</span></div>'+
+ '<div class="big">'+(g.bps>0?"+":"")+fmt(g.bps,1)+'<small>bps</small></div>'+
+ '<span class="verdict '+(go?"v-go":"v-no")+'">'+(go?"beats fees · tradeable":"inside fee band")+"</span>"+
+ '<div class="gauge"><div class="rail"></div>'+
+  '<div class="band" style="left:'+x(-g.costBps)+'%;width:'+(x(g.costBps)-x(-g.costBps))+'%" title="round-trip fees ±'+g.costBps+' bps"></div>'+
+  '<div class="gapfill '+(go?"":"dim")+'" style="left:'+x(lo)+'%;width:'+(x(hi)-x(lo))+'%"></div>'+
+  '<div class="mark" style="left:'+x(0)+'%"><span'+(g.bps>0?' style="left:auto;right:5px"':"")+'>Uniswap $'+fmt(g.uniswap,0)+"</span></div>"+
+  '<div class="mark s" style="left:'+x(g.bps)+'%"><span'+(g.bps<0?' style="left:auto;right:5px"':"")+'>SaucerSwap $'+fmt(g.saucerswap,0)+"</span></div>"+
+ '</div><div class="ticks"><span>−'+Math.round(span)+'</span><span>fees ±'+g.costBps+' bps</span><span>+'+Math.round(span)+"</span></div>"+
+ '<div class="mk-foot"><span>regime '+(r?'<b class="reg" style="--c:'+(REG[r.regime]||"var(--faint)")+'">'+esc(r.regime)+"</b>"+(r.vol!=null?" · "+fmt(r.vol,0)+"% vol":"")+' <span style="color:var(--faint)">('+ago(r.at)+")</span>":'<b style="color:var(--faint)">not measured yet</b>')+
+ '</span><span>confidence <b>'+(g.confidence!=null?fmt(g.confidence,2):"–")+"</b></span></div>";
+}
+
+function record(d){
+ const S=d.score,o=d.outcomes;
+ const dots=o.slice().reverse().map((x)=>'<span class="dot '+(!x.counted?"x":x.hit?"h":"m")+'" title="'+esc(x.pair)+" · "+(x.counted?(x.hit?"hit":"miss"):"below fees, not counted")+(x.closedPct!=null?" · "+x.closedPct+"% closed":"")+'"></span>').join("");
+ return '<div class="k"><span>Track record · HCS outcomes'+tip("Every signal sold is checked again 15 minutes later. A hit means the gap closed by at least half. Gaps smaller than the fees are not counted.")+'</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.outcomes)+'">topic ↗</a></div>'+
+ (S.scored?'<div class="rate">'+fmt(S.hitRate,0)+'<small>% hit rate</small></div>':'<div class="rate" style="color:var(--faint)">–</div><p class="empty">No tradeable signal has been scored yet.</p>')+
+ '<div class="dots">'+dots+"</div>"+
+ '<div class="legend"><span><i style="background:var(--mint)"></i>closed ≥50% in 15 min</span><span><i style="background:var(--red)"></i>miss</span><span><i style="border:1px solid var(--rule2)"></i>below fees</span></div>'+
+ '<p class="note">'+S.hits+" hit"+(S.hits===1?"":"s")+" of "+S.scored+" scored"+(S.avgClosedPct!=null?" · avg gap closed "+fmt(S.avgClosedPct,1)+"%":"")+" · "+S.excluded+" below-fee gaps not counted</p>";
+}
+
+function revenue(d){
+ const R=d.revenue,tot=R.outside.hbar+R.internal.hbar+R.reciprocal.hbar||1;
+ const seg=(v,c)=>v.hbar?'<div style="width:'+(v.hbar/tot*100)+'%;background:'+c+'"></div>':"";
+ const row=(c,label,v)=>'<div class="row"><i style="background:'+c+'"></i><span>'+label+'</span><span>'+v.count+" sale"+(v.count===1?"":"s")+"</span><b>"+fmt(v.hbar,2)+" ℏ</b></div>";
+ const B=d.balances,E=d.expenses;
+ return '<div class="k"><span>Revenue · HCS ledger'+tip("Every x402 payment is logged on Hedera's consensus service (HCS). Outside means real buyers; internal means our own test wallets; barter means teams we also buy from.")+'</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.ledger)+'">ledger ↗</a></div>'+
+ '<div class="rev-big">'+R.outside.buyers+' <span style="font:500 13px var(--mono);letter-spacing:0;margin-left:6px;color:var(--mute)">outside buyer'+(R.outside.buyers===1?"":"s")+"</span></div>"+
+ '<div class="bar">'+seg(R.outside,"var(--amber)")+seg(R.reciprocal,"var(--sky)")+seg(R.internal,"var(--rule2)")+"</div>"+
+ '<div class="rows">'+row("var(--amber)","outside",R.outside)+row("var(--sky)","barter (reciprocal)",R.reciprocal)+row("var(--rule2)","internal (our test wallets)",R.internal)+"</div>"+
+ '<div class="split2"><div class="mini"><div class="k">paid out</div><div class="v">$'+fmt(E.usd,3)+'</div><div class="s">'+E.count+" LLM call"+(E.count===1?"":"s")+" to Rhizo "+(E.last?tx(E.last.tx):"")+"</div></div>"+
+ '<div class="mini"><div class="k">balance</div><div class="v">'+(B.hbar!=null?fmt(B.hbar,1)+" ℏ":"–")+'</div><div class="s">'+(B.usdc!=null?fmt(B.usdc,3)+" USDC · ":"")+'<a target="_blank" rel="noopener" href="'+hs("account/"+d.agent.account)+'">account ↗</a></div></div></div>';
+}
+
+function agent(d){
+ const t=d.trade,tr=d.treasury;
+ const tc=t?(STC[t.status]||"var(--bone)"):"var(--faint)";
+ const tradeH=t?'<div class="dec" style="--c:'+tc+'"><div class="st">'+esc(t.status)+(t.pair?' <span style="font:11px var(--mono);color:var(--mute)">'+esc(t.pair)+"</span>":"")+'</div><div class="why">'+esc(t.reason)+'</div><div class="meta">'+ago(t.at)+" ago "+tx(t.tx)+"</div></div>":'<p class="empty" style="margin-top:10px">The trader hasn\\'t made a decision yet.</p>';
+ const trH=tr?'<div class="dec" style="--c:'+(STC[tr.action]||"var(--mint)")+'"><div class="st">'+esc(tr.action)+' <span style="font:11px var(--mono);color:var(--mute)">'+fmt(Number(tr.ethBefore),4)+" ETH · "+fmt(Number(tr.usdcBefore),0)+' USDC</span></div><div class="why">'+esc(tr.reason)+'</div><div class="meta">'+ago(tr.at)+" ago "+tx(tr.tx)+"</div></div>":'<p class="empty">No treasury check yet.</p>';
+ const pend=d.pending.map((p)=>'<div class="pend"><span>'+esc(p.side)+" "+esc(p.sizeHbar)+" ℏ · "+esc(p.pair)+" · edge "+esc(p.edgeBps)+' bps</span><button onclick="approve(\\''+esc(p.approvalId)+'\\')">approve</button></div>').join("");
+ return '<div class="k"><span>The agent · decisions on HCS'+tip("Spread trades and rebalances its own treasury. Every decision is published with its reason, including the trades it chose to skip.")+'</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.decisions)+'">topic ↗</a></div>'+
+ '<div class="k" style="margin-top:8px"><span>trader · SaucerSwap testnet</span><a href="/trader" target="_blank">rules ↗</a></div>'+tradeH+pend+
+ '<div class="k" style="margin-top:12px"><span>treasury · Uniswap, Sepolia</span></div>'+trH;
+}
+
+function feed(d){
+ const items=d.feed.map((s)=>{let v;
+  if(s.product==="regime")v='<span class="reg" style="--c:'+(REG[s.regime]||"var(--faint)")+'">'+esc(s.regime)+"</span> "+fmt(s.annualVolPct,0)+"% vol";
+  else v='<span class="'+(s.divergenceBps>0?"pos":"neg")+'">'+(s.divergenceBps>0?"+":"")+fmt(s.divergenceBps,1)+" bps</span>"+(s.costBps!=null?' <span style="color:var(--faint)">/ '+s.costBps+"</span>":"");
+  return '<div class="fi"><span class="t">'+ago(s.at)+'</span><span class="p">'+esc(s.pair)+"</span><span>"+v+'</span><span class="x">'+esc(s.kind==="trial"?"trial":s.product||"divergence")+"</span></div>"}).join("");
+ return '<div class="k"><span>Signals sold'+tip("The most recent paid calls, newest first. Open the topic to check each one on HashScan.")+'</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.signals)+'">topic ↗</a></div>'+
+ (items?'<div class="feed">'+items+"</div>":'<p class="empty" style="margin-top:10px">Nothing sold yet.</p>');
+}
+
 async function approve(id){const t=sessionStorage.tok||prompt("Approval token");if(!t)return;sessionStorage.tok=t;
  const r=await fetch("/trader/approve/"+id,{method:"POST",headers:{"x-approval-token":t}});const j=await r.json();
- if(r.status===401){delete sessionStorage.tok}alert(j.status?j.status+": "+j.reason:(j.error||r.status));load()}
+ if(r.status===401)delete sessionStorage.tok;alert(j.status?j.status+": "+j.reason:(j.error||r.status));load()}
+
 async function load(){
- const d=await (await fetch("/dashboard/data")).json();NET=d.agent.network;
- $("links").innerHTML=['<a target="_blank" href="'+hs("account/"+d.agent.account)+'">'+esc(d.agent.account)+'</a>',
-  '<a target="_blank" href="https://sepolia.app.ens.domains/'+esc(d.agent.ens)+'">'+esc(d.agent.ens)+'</a>',
-  '<a target="_blank" href="/.well-known/agent-registration.json">ERC-8004 #'+d.agent.erc8004+'</a>',
-  '<a target="_blank" href="/track-record">track record</a>','<a target="_blank" href="https://github.com/Boblee24/Spread">GitHub</a>'].join("");
- const T=d.totals,S=d.score;
- const tiles=[["Outside buyers",T.outsideBuyers,T.outsideSales+" outside sales"+(T.reciprocalSales?" · "+T.reciprocalSales+" reciprocal":"")],
-  ["Sales",T.sales,T.revenueHbar.toFixed(2)+" HBAR revenue"],
-  ["Hit rate",S.hitRate===null?"n/a":S.hitRate+"%",S.hits+"/"+S.scored+" gaps closed ≥50% in 15 min"],
-  ["Avg gap closed",S.avgClosedPct===null?"n/a":S.avgClosedPct+"%",S.excludedBelowCost+" below-fee gaps not scored"],
-  ["Balance",T.balanceHbar===null?"…":T.balanceHbar.toFixed(1)+" ℏ","Spread's own account"],
-  ["Pending approvals",d.pending.length,"trades over the approval limit"]];
- $("tiles").innerHTML=tiles.map(([k,v,s])=>'<div class="tile"><span>'+esc(k)+'</span><b>'+esc(v)+'</b><span>'+esc(s)+'</span></div>').join("");
- $("signals").innerHTML=d.signals.map((s)=>{const r=s.product==="regime"?'<span class="pill">'+esc(s.regime)+'</span> '+esc(s.annualVolPct)+"% vol"
-  :(s.divergenceBps>0?"+":"")+esc(s.divergenceBps)+" bps"+(s.costBps===undefined?" <span class=dim>(before the fee rule)</span>":" <span class=dim>/ fees "+esc(s.costBps)+"</span> "+(s.tradeable?'<span class="ok">tradeable</span>':'<span class="dim">below fees</span>'));
-  return "<tr><td class=dim>"+ago(s.at)+"</td><td>"+esc(s.pair)+"</td><td>"+r+"</td><td class=dim>"+esc(s.kind==="trial"?"trial":s.product||"divergence")+"</td></tr>"}).join("")||"<tr><td class=dim>none yet</td></tr>";
- $("pending").innerHTML=d.pending.map((p)=>'<div class="tile" style="margin-bottom:6px"><span class="warn">needs approval</span> '+esc(p.side)+" "+esc(p.sizeHbar)+" HBAR on "+esc(p.pair)+' (edge '+esc(p.edgeBps)+' bps) <button onclick="approve(\\''+esc(p.approvalId)+'\\')">Approve</button></div>').join("");
- $("decisions").innerHTML=d.decisions.map((x)=>{const st=x.status||x.action;return "<tr><td class=dim>"+ago(x.at)+"</td><td>"+esc(x.kind)+(x.test?' <span class="pill">test</span>':"")+'</td><td class="'+cls(st)+'">'+esc(st)+'</td><td class="w">'+esc(x.reason||"")+"</td><td>"+txLink(x.tx)+"</td></tr>"}).join("")||"<tr><td class=dim>none yet</td></tr>";
- $("sales").innerHTML=d.sales.map((s)=>"<tr><td class=dim>"+ago(s.at)+'</td><td><a target="_blank" href="'+hs("account/"+s.from)+'">'+esc(s.from)+'</a></td><td><span class="pill '+(s.tag==="outside"?"ok":"")+'">'+esc(s.tag)+"</span></td><td class=dim>"+esc(s.product||"")+"</td><td>"+txLink(s.tx)+"</td></tr>").join("")||"<tr><td class=dim>none yet</td></tr>";
- $("ens").innerHTML=Object.entries(d.ens).map(([k,v])=>"<tr><td class=dim>"+esc(k)+"</td><td>"+esc(v??"–")+"</td></tr>").join("");
- $("ensLink").href="https://sepolia.app.ens.domains/"+d.agent.ens;
- $("sigTopic").href=hs("topic/"+d.topics.signals);$("decTopic").href=hs("topic/"+d.topics.decisions);$("ledTopic").href=hs("topic/"+d.topics.ledger);
+ const d=await (await fetch("/dashboard/data")).json();NET=d.agent.network;fetchedAt=Date.now();
+ $("nav").innerHTML='<span class="live" id="live">live</span>'+
+  '<a target="_blank" rel="noopener" href="'+hs("account/"+d.agent.account)+'">'+esc(d.agent.account)+"</a>"+
+  '<a target="_blank" rel="noopener" href="https://sepolia.app.ens.domains/'+esc(d.agent.ens)+'">'+esc(d.agent.ens)+"</a>"+
+  '<a target="_blank" href="/.well-known/agent-registration.json">ERC-8004 #'+d.agent.erc8004+"</a>"+
+  '<a target="_blank" rel="noopener" href="https://github.com/Boblee24/Spread">GitHub</a>';
+ $("m0").innerHTML=market(d.markets[0]);$("m1").innerHTML=market(d.markets[1]);
+ $("rec").innerHTML=record(d);$("rev").innerHTML=revenue(d);$("agent").innerHTML=agent(d);$("feedc").innerHTML=feed(d);
+ $("topics").innerHTML="hedera "+esc(d.agent.network)+" · ens "+(d.ens["updated-at"]?"updated "+ago(d.ens["updated-at"])+" ago":"–");
 }
-load().catch(console.error);setInterval(()=>load().catch(console.error),30000);
+setInterval(()=>{const l=$("live");if(l&&fetchedAt)l.textContent="live · "+ago(new Date(fetchedAt).toISOString())},1000);
+const introDone=new Promise((r)=>setTimeout(r,matchMedia("(prefers-reduced-motion:reduce)").matches?0:2000));
+Promise.allSettled([load(),introDone]).then(()=>document.body.classList.add("ready"));setInterval(()=>load().catch(console.error),30000);
 </script></body></html>`;
