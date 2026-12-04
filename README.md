@@ -175,4 +175,8 @@ Prices and payments are on testnet for the hackathon; the signal reads real main
 
 ## Status
 
-Work in progress during the hackathon. Live: paid endpoint, signing, HCS ledger, scorer, ERC-8004 identity, ENS name with self-updated stats, Uniswap treasury, MCP server, trader with guardrails, volatility regime. Next: dashboard. See [PLAN.md](PLAN.md).
+Live on Hedera testnet: paid endpoints (divergence, regime, brief), signing, HCS ledger, scorer, ERC-8004 identity, ENS name and product subnames, Uniswap treasury, MCP server, trader with guardrails, volatility regime, safe retries, and the [dashboard](https://spread-agent.vercel.app/dashboard). First outside buyer on 4 Dec.
+
+- [Validation](docs/validation.md): outside buyers, and the feedback that changed the build
+- [Business](docs/business.md): lean canvas, go-to-market, roadmap, network impact
+- [Design decisions](docs/decisions.md) and the [plan](PLAN.md)
