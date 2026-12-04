@@ -5,7 +5,9 @@ import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import type { Network } from "@x402/core/types";
 import { computeSignal, pairs } from "./signal.js";
 import type { Pair } from "./prices.js";
-import { signerAddress } from "./signer.js";
+import { createHash } from "node:crypto";
+import { signerAddress, signId } from "./signer.js";
+import { regime } from "./regime.js";
 import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { hitRate, scoreDue } from "./scorer.js";
@@ -68,6 +70,13 @@ const routes = {
     serviceName: "Spread",
     tags: ["price", "signal", "defi", "arbitrage", "hedera"],
   },
+  "GET /signal/regime": {
+    accepts: { scheme: "exact", network: NETWORK, payTo: PAY_TO, price: { asset: "0.0.0", amount: PRICE } },
+    description: "Signed volatility regime (calm / normal / stressed) for ETH/USD and BTC/USD, from 2 hours of Uniswap v3 oracle prices.",
+    mimeType: "application/json",
+    serviceName: "Spread",
+    tags: ["volatility", "regime", "signal", "defi", "hedera"],
+  },
 };
 
 const httpServer = new x402HTTPResourceServer(resourceServer, routes).onProtectedRequest(async (ctx) => {
@@ -84,7 +93,10 @@ app.get("/", (c) =>
   c.json({
     name: "Spread",
     about: "Sells signed cross-venue price-divergence signals to agents over x402 on Hedera.",
-    paid: { "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})` },
+    paid: {
+      "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
+      "GET /signal/regime?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
+    },
     free: ["GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`],
     pairs,
     payTo: PAY_TO,
@@ -173,6 +185,26 @@ app.get("/signal/divergence", async (c) => {
   );
   return c.json({
     signals: results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
+    refused: results.flatMap((r, i) => (r.status === "rejected" ? [{ pair: list[i], reason: String(r.reason?.message ?? r.reason) }] : [])),
+  });
+});
+
+// Same signing scheme as the divergence signal: id = sha256 of the body, EIP-191 signature over the id.
+app.get("/signal/regime", async (c) => {
+  const q = c.req.query("pair");
+  const list = (q ? [q] : pairs) as Pair[];
+  if (list.some((p) => !pairs.includes(p))) return c.json({ error: `pair must be one of ${pairs.join(", ")}` }, 400);
+  const results = await Promise.allSettled(
+    list.map(async (p) => {
+      const body = await regime(p);
+      const id = `0x${createHash("sha256").update(JSON.stringify(body)).digest("hex")}` as const;
+      return { id, ...body, signer: signerAddress, signature: await signId(id) };
+    }),
+  );
+  const regimes = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  await Promise.all(regimes.map((r) => publish("signals", { kind: "sold", product: "regime", ...r })));
+  return c.json({
+    regimes,
     refused: results.flatMap((r, i) => (r.status === "rejected" ? [{ pair: list[i], reason: String(r.reason?.message ?? r.reason) }] : [])),
   });
 });
