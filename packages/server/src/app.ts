@@ -29,7 +29,7 @@ import { BRAND } from "./brand.js";
 const NETWORK = (process.env.X402_NETWORK || "hedera:testnet") as Network;
 const PAY_TO = must("HEDERA_ACCOUNT_ID");
 const PRICE = process.env.PRICE_TINYBAR || "1000000"; // 0.01 HBAR
-const BRIEF_PRICE = process.env.BRIEF_PRICE_TINYBAR || "5000000"; // 0.05 HBAR: signals plus a Rhizo read, which costs Spread $0.002
+const BRIEF_PRICE = process.env.BRIEF_PRICE_TINYBAR || "5000000"; // 0.05 HBAR: signals plus a Rhizo read, which costs Spread $0.003 (capped at $0.01 in rhizo.ts)
 const FACILITATOR_URL = process.env.FACILITATOR_URL || "https://api.testnet.blocky402.com";
 
 // Accounts the team controls (test buyers). Their payments are logged but marked internal.

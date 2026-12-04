@@ -6,7 +6,7 @@ import { publish } from "./hcs.js";
 import type { Signal } from "./signal.js";
 
 // Spread buys its own input: a short plain-English read of the signals from Rhizo, an LLM
-// sold per request over x402 on Hedera testnet ($0.002 in testnet USDC, paid from Spread's account).
+// sold per request over x402 on Hedera testnet ($0.003 in testnet USDC since 4 Dec 18:00 UTC, was $0.002; paid from Spread's account).
 const RHIZO_URL = process.env.RHIZO_URL || "https://api.rhizo.reza.dev/v1/chat/completions";
 const RHIZO_MODEL = process.env.RHIZO_MODEL || "nvidia/nemotron-3.5-bolt";
 const NETWORK = "hedera:testnet" as const;

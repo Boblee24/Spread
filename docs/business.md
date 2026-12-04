@@ -11,7 +11,7 @@
 | **Unfair advantage** | The track record. Every signal is scored 15 minutes later and the result is on HCS. A newcomer can copy the code, but not months of public outcomes. |
 | **Channels** | x402 discovery (UCP profile, ERC-8004 entry, ENS name with endpoint records), an MCP server for Claude and Cursor agents, and the Hedera builder community. |
 | **Revenue** | 0.01 HBAR per signal, 0.05 HBAR per brief. Later: higher prices when volatility is stressed, and subscriptions for high-frequency buyers. |
-| **Costs** | Near zero per call: settlement fees are covered by the facilitator, price reads are free RPC calls, and each HCS message costs about $0.0008. The brief costs $0.002 of paid LLM inference. |
+| **Costs** | Near zero per call: settlement fees are covered by the facilitator, price reads are free RPC calls, and each HCS message costs about $0.0008. The brief costs $0.003 of paid LLM inference ($0.002 before 4 Dec, 18:00 UTC). |
 | **Key metrics** | Outside buyers, paid calls per day, hit rate of scored signals, repeat buyers. |
 
 ## Go-to-market
