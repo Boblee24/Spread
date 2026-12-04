@@ -23,6 +23,8 @@ const UNI_POOLS: Record<Pair, { pool: `0x${string}`; feeBps: number }> = {
 
 // Pool fees for buying on one venue and selling on the other (read from each pool's fee()).
 // A gap smaller than this can't be traded for profit, so it isn't expected to close.
+export const uniswapPool = (pair: Pair) => UNI_POOLS[pair].pool;
+
 export const roundTripFeeBps = (pair: Pair) => PAIRS[pair].feeBps + UNI_POOLS[pair].feeBps;
 
 const poolAbi = parseAbi([
@@ -40,7 +42,7 @@ const hederaMainnet = defineChain({
 });
 const hedera = createPublicClient({ chain: hederaMainnet, transport: http() });
 
-const eth = createPublicClient({
+export const eth = createPublicClient({
   chain: mainnet,
   transport: http(process.env.ETH_RPC_URL || "https://ethereum-rpc.publicnode.com"),
 });
