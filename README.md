@@ -29,7 +29,7 @@ npm run buy -- https://spread-agent.vercel.app/signal/divergence
 
 ### From Claude, Cursor or any MCP client
 
-`packages/mcp` is an MCP server with two tools: `get_divergence` (pays 0.01 testnet HBAR from your account, then checks each signal's signature) and `get_track_record` (free). Payments are capped at 0.1 HBAR each (`MAX_TINYBAR`).
+`packages/mcp` is an MCP server with three tools: `get_divergence` and `get_regime` (each pays 0.01 testnet HBAR from your account, then checks the signature) and `get_track_record` (free). Payments are capped at 0.1 HBAR each (`MAX_TINYBAR`).
 
 ```bash
 npm install
@@ -111,11 +111,19 @@ Every sold signal is scored 15 minutes later: a **hit** means at least half of t
 
 Sales from teams Spread also buys from (a barter) are listed as `reciprocalSales`, apart from `outsideSales`, until Hedera confirms that cross-team buying counts as outside revenue.
 
+## Volatility regime
+
+`GET /signal/regime` (0.01 HBAR, signed like the divergence signal) says whether a market is **calm**, **normal** or **stressed**. It reads 25 points from the Uniswap v3 pool's own price oracle (`observe()`), turns them into 24 five-minute TWAPs over the last 2 hours, and annualises the spread of their log returns. No data vendor: the pool is the source.
+
+- Bands (annualised): ETH calm under 40%, stressed over 100%; BTC calm under 30%, stressed over 75%. These are a first guess, set for 5-minute sampling, to be tuned against scored outcomes.
+- The trader stands aside when the regime is stressed: gaps can widen before they close and fills slip.
+- Locally: `npx tsx --env-file=../../.env src/scripts/regime.ts`.
+
 ## Trader (Hedera, SaucerSwap)
 
 `packages/server/src/trader.ts` acts on Spread's own signals once an hour and logs every decision, including "do nothing", to the HCS decisions topic. `GET /trader` shows its rules, pending approvals and recent decisions.
 
-- **Policy:** trade only when the gap beats the round-trip fees by at least 10 bps and confidence is at least 0.3. Size grows with the edge.
+- **Policy:** trade only when the gap beats the round-trip fees by at least 10 bps, confidence is at least 0.3, and the regime isn't stressed. Size grows with the edge.
 - **Guardrails:** a per-trade cap (5 HBAR), a daily cap (20 HBAR over 24 h), a one-hour cooldown, and human approval above 3 HBAR. A pending trade is approved with `POST /trader/approve/<id>` (token required); the guardrails run again, and the trade is dropped if a fresh signal no longer agrees or 30 minutes have passed.
 - **Execution:** SaucerSwap V1 router on Hedera testnet, through the Hedera SDK. The signals read mainnet prices, and testnet has no pools that track them, so the trader takes the SaucerSwap leg with HBAR/USDC standing in for the asset/USDC pool. Mainnet would use the real WETH/WBTC pools.
 - **State:** none of its own. Caps and cooldown are computed from the decisions topic, so it runs the same on Vercel or a laptop.
@@ -154,4 +162,4 @@ Prices and payments are on testnet for the hackathon; the signal reads real main
 
 ## Status
 
-Work in progress during the hackathon. Live: paid endpoint, signing, HCS ledger, scorer, ERC-8004 identity, ENS name with self-updated stats, Uniswap treasury, MCP server, trader with guardrails. Next: regime model, dashboard. See [PLAN.md](PLAN.md).
+Work in progress during the hackathon. Live: paid endpoint, signing, HCS ledger, scorer, ERC-8004 identity, ENS name with self-updated stats, Uniswap treasury, MCP server, trader with guardrails, volatility regime. Next: dashboard. See [PLAN.md](PLAN.md).
