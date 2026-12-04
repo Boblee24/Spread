@@ -26,7 +26,10 @@ const since = (Date.now() / 1000 - 5).toFixed(9);
 
 const first = await fetch(url);
 const required = http.getPaymentRequiredResponse((n) => first.headers.get(n), await first.json().catch(() => undefined));
-const headers = http.encodePaymentSignatureHeader(await http.createPaymentPayload(required));
+// IDEM=1 tests the other kind of retry: same Idempotency-Key, but a fresh payment each time.
+const IDEM = process.env.IDEM ? `retry-test-${Date.now()}` : undefined;
+const pay = async () => ({ ...http.encodePaymentSignatureHeader(await http.createPaymentPayload(required)), ...(IDEM ? { "Idempotency-Key": IDEM } : {}) });
+let headers = await pay();
 
 // RETRY_URL (optional) sends the retry to another server, e.g. a fresh instance, after RETRY_DELAY ms.
 const attempt = async (label: string, to = url) => {
@@ -48,6 +51,7 @@ if (process.env.RETRY_DELAY) {
   console.log(`waiting ${process.env.RETRY_DELAY} ms; restart the server now if testing a fresh instance`);
   await new Promise((r) => setTimeout(r, Number(process.env.RETRY_DELAY)));
 }
+if (IDEM) headers = await pay();
 const b = await attempt("retry ", process.env.RETRY_URL || url);
 
 // Count debits from the buyer to the seller since the test began (mirror node lags a few seconds).
