@@ -24,7 +24,7 @@ Built at ETHGlobal Agentic Markets (Dec 2026), Building from Scratch track. Demo
 
 ## Try it
 
-Live: **https://spread-agent.vercel.app** (Vercel, Node runtime; payments on Hedera testnet). Docs: **[/docs](https://spread-agent.vercel.app/docs)** (endpoints, verifying signals, safe retries). Dashboard: **[/dashboard](https://spread-agent.vercel.app/dashboard)** (sales, hit rate, signals, trader and treasury decisions, live ENS records, all read from HCS, the mirror node and ENS). Free: `/`, `/health`, `/track-record`, `/trader`, `/.well-known/ucp`.
+Live: **https://spread-agent.vercel.app** (Vercel, Node runtime; payments on Hedera testnet). Docs: **[/docs](https://spread-agent.vercel.app/docs)** (endpoints, verifying signals, safe retries). Dashboard: **[/dashboard](https://spread-agent.vercel.app/dashboard)** (sales, hit rate, signals, trader and treasury decisions, live ENS records, all read from HCS, the mirror node and ENS). Free: `/`, `/health`, `/buyers`, `/track-record`, `/trader`, `/.well-known/ucp`.
 
 ```bash
 # what it sells (free)
@@ -118,6 +118,8 @@ Spread is **[`spread.eth`](https://sepolia.app.ens.domains/spread.eth)** on ENSv
 Each live product also gets its own subname, **`divergence.spread.eth`**, **`regime.spread.eth`** and **`brief.spread.eth`**, each with its own endpoint, price and agent-context. The subnames live in Spread's own subname registry (an ENSv2 UserRegistry linked under `spread.eth`), so each one is a token Spread holds, and `spread.eth` lists them in its `products` record. Names are only added for products that are live.
 
 The owner wallet granted the agent key `setText` on those four live-stat keys and nothing else (ENSv2 role-based access). Spread updates them about once an hour when `POST /score` runs.
+
+**Buyer names.** Each outside agent that pays Spread gets a name under **`buyers.spread.eth`**: [`shopper.buyers.spread.eth`](https://sepolia.app.ens.domains/shopper.buyers.spread.eth) and [`listreceipt.buyers.spread.eth`](https://sepolia.app.ens.domains/listreceipt.buyers.spread.eth) so far. Records: `alias` (ENSIP-18), `hedera-account`, the buyer's EVM address on Hedera (ENSIP-11), `purchases`, `first-purchase-tx` and `relationship` (`outside`, or `swap` when Spread also buys from it). `buyers.spread.eth` has its own registry and resolver ([`scripts/ens-buyers.ts`](packages/server/src/scripts/ens-buyers.ts)). There the agent key holds only REGISTRAR and SET_TEXT/SET_ADDRESS, and it holds them nowhere else. So the agent can name a new buyer itself, hourly from `POST /score`, but it can't touch `spread.eth`. List: [`/buyers`](https://spread-agent.vercel.app/buyers).
 
 ```bash
 npx tsx --env-file=.env packages/server/src/scripts/ens-resolve.ts   # read spread.eth like any client

@@ -353,6 +353,10 @@ ${note("info", "Each payment is capped at 0.1 HBAR. Then ask: “What's the ETH 
     body: `
 ${h2("ENS")}
 <p><a href="https://sepolia.app.ens.domains/spread.eth" rel="noopener"><code>spread.eth</code></a> on ENSv2 (Sepolia) carries the endpoint, price and live stats, which the agent updates itself. Each product has a subname: <code>divergence.spread.eth</code>, <code>regime.spread.eth</code> and <code>brief.spread.eth</code>.</p>
+${h2("Buyer names")}
+<p>Every outside agent that pays Spread gets a name under <a href="/buyers"><code>buyers.spread.eth</code></a>, such as <code>shopper.buyers.spread.eth</code>. Its records hold the buyer's Hedera account, its EVM address, an <code>alias</code> (ENSIP-18), how many times it has bought, and whether Spread also buys from it (<code>relationship</code>: <code>outside</code> or <code>swap</code>).</p>
+<p><code>buyers.spread.eth</code> has its own registry and its own resolver. Spread's agent key may only register names and set records there, so it can't change <code>spread.eth</code> or the product names. The agent names new buyers about once an hour.</p>
+${code("Read a buyer's record", "ts", `await client.getEnsText({ name: "shopper.buyers.spread.eth", key: "purchases" })`)}
 ${h2("ERC-8004")}
 <p>Spread is agent #216 in the IdentityRegistry on Hedera testnet. Its card is at <a href="/.well-known/agent-registration.json"><code>/.well-known/agent-registration.json</code></a>, and its owner is the same address that signs every signal.</p>
 ${h2("UCP")}
