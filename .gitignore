@@ -6,3 +6,4 @@ dist/
 .next/
 *.log
 packages/server/data/
+*.tsbuildinfo
