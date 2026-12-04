@@ -107,7 +107,7 @@ npx tsx --env-file=.env packages/server/src/scripts/ens-resolve.ts   # read spre
 
 ## Track record
 
-Every sold signal is scored 15 minutes later: a **hit** means at least half of the gap closed (or it flipped). Only gaps bigger than the round-trip pool fees are scored (ETH 20 bps, BTC 45 bps; each signal carries `costBps` and `tradeable`). Smaller gaps can't be traded away, so they make no claim to close. Outcomes go to the HCS outcomes topic, and `GET /track-record` shows the hit rate, sales and outside buyers, all read from HCS. A GitHub Action calls `POST /score` every 10 minutes.
+Every sold signal is scored 15 minutes later: a **hit** means at least half of the gap closed (or it flipped). Only gaps bigger than the round-trip pool fees are scored (ETH 20 bps, BTC 45 bps; each signal carries `costBps` and `tradeable`). Smaller gaps can't be traded away, so they make no claim to close. Outcomes go to the HCS outcomes topic, and `GET /track-record` shows the hit rate, sales and outside buyers, all read from HCS. A cron-job.org job calls `POST /score` every 10 minutes (with a shared `x-score-token`); GitHub's schedule never fired for this repo, so the Action is now a manual backup.
 
 Sales from teams Spread also buys from (a barter) are listed as `reciprocalSales`, apart from `outsideSales`, until Hedera confirms that cross-team buying counts as outside revenue.
 

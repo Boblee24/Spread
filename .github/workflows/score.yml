@@ -1,14 +1,12 @@
 name: Score signals
 
-# Vercel's free plan only allows a daily cron, so GitHub runs the scorer instead.
-# POST /score checks every sold signal past its horizon and posts the outcome to HCS.
+# Manual backup only. cron-job.org calls POST /score every 10 minutes: GitHub's schedule
+# never fired for this repo. Set the SCORE_TOKEN repo secret to match Vercel's.
 on:
-  schedule:
-    - cron: "3-59/10 * * * *" # off the :00 peak, when GitHub drops scheduled runs
   workflow_dispatch:
 
 jobs:
   score:
     runs-on: ubuntu-latest
     steps:
-      - run: curl -fsS -X POST --max-time 60 https://spread-agent.vercel.app/score
+      - run: curl -fsS -X POST --max-time 60 -H "x-score-token: ${{ secrets.SCORE_TOKEN }}" https://spread-agent.vercel.app/score
