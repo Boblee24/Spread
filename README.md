@@ -25,6 +25,28 @@ npm install
 npm run buy -- https://spread-agent.vercel.app/signal/divergence
 ```
 
+### From Claude, Cursor or any MCP client
+
+`packages/mcp` is an MCP server with two tools: `get_divergence` (pays 0.01 testnet HBAR from your account, then checks each signal's signature) and `get_track_record` (free). Payments are capped at 0.1 HBAR each (`MAX_TINYBAR`).
+
+```bash
+npm install
+# Claude Code
+claude mcp add spread -e HEDERA_ACCOUNT_ID=0.0.xxxx -e HEDERA_PRIVATE_KEY=<ecdsa key> -- npx tsx /path/to/spread/packages/mcp/src/index.ts
+```
+
+Claude Desktop or Cursor (`mcpServers` in the config file):
+
+```json
+"spread": {
+  "command": "npx",
+  "args": ["tsx", "/path/to/spread/packages/mcp/src/index.ts"],
+  "env": { "HEDERA_ACCOUNT_ID": "0.0.xxxx", "HEDERA_PRIVATE_KEY": "<ecdsa key>" }
+}
+```
+
+Then ask: "What's the ETH gap between SaucerSwap and Uniswap right now?"
+
 ## Run your own
 
 ```bash
@@ -112,4 +134,4 @@ Prices and payments are on testnet for the hackathon; the signal reads real main
 
 ## Status
 
-Work in progress during the hackathon. Live: paid endpoint, signing, HCS ledger, scorer, ERC-8004 identity, ENS name with self-updated stats. Next: trader, Uniswap treasury. See [PLAN.md](PLAN.md).
+Work in progress during the hackathon. Live: paid endpoint, signing, HCS ledger, scorer, ERC-8004 identity, ENS name with self-updated stats, Uniswap treasury, MCP server. Next: trader, regime model, dashboard. See [PLAN.md](PLAN.md).
