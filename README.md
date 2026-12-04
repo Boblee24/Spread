@@ -10,7 +10,7 @@ Built at ETHGlobal Agentic Markets (Dec 2026), Building from Scratch track.
 
 ## Try it
 
-Live: **https://spread-agent.vercel.app** (Vercel, Node runtime; payments on Hedera testnet). Dashboard: **[/dashboard](https://spread-agent.vercel.app/dashboard)** (sales, hit rate, signals, trader and treasury decisions, live ENS records, all read from HCS, the mirror node and ENS). Free: `/`, `/health`, `/track-record`, `/trader`.
+Live: **https://spread-agent.vercel.app** (Vercel, Node runtime; payments on Hedera testnet). Dashboard: **[/dashboard](https://spread-agent.vercel.app/dashboard)** (sales, hit rate, signals, trader and treasury decisions, live ENS records, all read from HCS, the mirror node and ENS). Free: `/`, `/health`, `/track-record`, `/trader`, `/.well-known/ucp`.
 
 ```bash
 # what it sells (free)
@@ -76,6 +76,10 @@ Each signal carries `signer` and `signature`. `id` is the sha256 of the signal's
 ```bash
 npx tsx packages/server/src/scripts/verify-signal.ts '<signal json>'
 ```
+
+## Discovery (UCP)
+
+`GET /.well-known/ucp` is a [UCP](https://ucp.dev) business profile (spec `2026-08-25`): the divergence, regime and brief capabilities, each with a JSON Schema under `/schemas/`, and an x402-on-Hedera payment handler. UCP itself only defines shopping capabilities and card or wallet payment handlers, so Spread declares its own under its reverse-domain namespace (`app.vercel.spread-agent.*`), as the spec asks vendors to. A platform that doesn't know these names will skip them; the profile is there so agents that read UCP can find what Spread sells and how to pay.
 
 ## Identity (ERC-8004)
 
