@@ -13,6 +13,7 @@ import { AGENT_ID, CHAIN_ID, IDENTITY_REGISTRY, REGISTRATION_PATH, registration 
 import { ENS_NAME } from "./ens.js";
 import { syncEns } from "./ens-sync.js";
 import { rebalance } from "./treasury.js";
+import { approve, RULES, runTrader } from "./trader.js";
 
 // The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
 
@@ -84,7 +85,7 @@ app.get("/", (c) =>
     name: "Spread",
     about: "Sells signed cross-venue price-divergence signals to agents over x402 on Hedera.",
     paid: { "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})` },
-    free: ["GET /track-record", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`],
+    free: ["GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`],
     pairs,
     payTo: PAY_TO,
     signer: signerAddress,
@@ -135,7 +136,27 @@ app.post("/score", async (c) => {
   // The Sepolia treasury checks its gas balance on the same hourly beat (every decision goes to HCS).
   const treasury =
     "tx" in ens ? await rebalance().catch((e) => ({ error: String((e as Error).message).slice(0, 200) })) : { skipped: "runs with the hourly ENS update" };
-  return c.json({ scored, ens, treasury });
+  // So does the trader: it acts on fresh signals inside its guardrails and logs the decision to HCS.
+  const trader = "tx" in ens ? await runTrader().catch((e) => ({ error: String((e as Error).message).slice(0, 200) })) : { skipped: "runs with the hourly ENS update" };
+  return c.json({ scored, ens, treasury, trader });
+});
+
+// The trader's rules and its recent decisions (from HCS).
+app.get("/trader", async (c) => {
+  const decisions = (await readTopic("decisions", 100)).filter((m) => m.body.kind === "trade");
+  return c.json({
+    rules: RULES,
+    venue: "SaucerSwap V1 on Hedera testnet (HBAR/USDC as a stand-in for the asset/USDC pool)",
+    pending: decisions.filter((m) => m.body.status === "needs-approval" && !decisions.some((o) => o.body.approvalId === m.body.approvalId && o.body.status !== "needs-approval")).map((m) => ({ at: m.at, ...m.body })),
+    recent: decisions.slice(0, 20).map((m) => ({ at: m.at, ...m.body, hashscan: typeof m.body.tx === "string" ? hashscan(`transaction/${m.body.tx.replace("@", "-").replace(/\.(\d+)$/, "-$1")}`) : undefined })),
+  });
+});
+
+// A human approves a pending trade. Needs the TRADER_APPROVAL_TOKEN; guardrails run again first.
+app.post("/trader/approve/:id", async (c) => {
+  const token = process.env.TRADER_APPROVAL_TOKEN;
+  if (!token || c.req.header("x-approval-token") !== token) return c.json({ error: "unauthorized" }, 401);
+  return c.json(await approve(c.req.param("id"), "human"));
 });
 
 app.use(paymentMiddlewareFromHTTPServer(httpServer));
