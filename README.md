@@ -24,7 +24,7 @@ Built at ETHGlobal Agentic Markets (Dec 2026), Building from Scratch track. Demo
 
 ## Try it
 
-Live: **https://spread-agent.vercel.app** (Vercel, Node runtime; payments on Hedera testnet). Dashboard: **[/dashboard](https://spread-agent.vercel.app/dashboard)** (sales, hit rate, signals, trader and treasury decisions, live ENS records, all read from HCS, the mirror node and ENS). Free: `/`, `/health`, `/track-record`, `/trader`, `/.well-known/ucp`.
+Live: **https://spread-agent.vercel.app** (Vercel, Node runtime; payments on Hedera testnet). Docs: **[/docs](https://spread-agent.vercel.app/docs)** (endpoints, verifying signals, safe retries). Dashboard: **[/dashboard](https://spread-agent.vercel.app/dashboard)** (sales, hit rate, signals, trader and treasury decisions, live ENS records, all read from HCS, the mirror node and ENS). Free: `/`, `/health`, `/track-record`, `/trader`, `/.well-known/ucp`.
 
 ```bash
 # what it sells (free)
