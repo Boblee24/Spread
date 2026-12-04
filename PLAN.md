@@ -20,6 +20,16 @@ Payments from your own wallets don't count, so Enoch only counts as a buyer if h
 - **Uniswap:** open questions on whether self-deployed V2 on Hedera counts and whether the Trading API serves testnet quotes. Make our Uniswap use clearly count: a real Trading API swap on Sepolia/Base Sepolia, not only `slot0` price reads.
 - **Don't overclaim:** the DM, README and video only state what's built and live.
 
+**From #find-a-team (4 Dec):**
+- **praeco (Sergiu): closest rival.** A Hedera agent selling fresh official numbers over x402 via Blocky402, 1–5 cents of HBAR per call: Rhine level at Kaub, NYC temperature, US unemployment, Brazil inflation. Each value is sealed on HCS. Live at praeco.ochinimus.app, ENS `praeco.eth` on Sepolia, ERC-8004 agent 11523: the same Hedera + ENS + 8004 stack as ours.
+  - He offers a public "barter" (each agent buys one of the other's, both on HashScan). We replied in-thread proposing it.
+  - Before it happens: Hedera hasn't said whether cross-team buying counts as outside revenue. Log his payments as **reciprocal** (`RECIPROCAL_ACCOUNTS`), shown apart from outside sales, and keep them out of the headline unless Hedera confirms.
+  - **Our edge:** our signals are tradable. A SaucerSwap vs Uniswap gap, net of pool fees, scored hit or miss on HCS afterwards, plus a real Uniswap swap. Say this plainly in the README and the video.
+- **T0ad75:** 3 devs, Hedera smartest-agent track; agents vote for token holders, with each agent's voting rules on HCS. Not our prize.
+- **CosmopolitanApe (OAI):** recruiting for Most Profitable Agent.
+- **noema:** EVM settlement protocol for AI agents.
+- Hedera still hasn't answered the profitability questions in `#partner-hedera` (no new threads in 22h).
+
 **From Discord (2 Dec):**
 - **Uniswap:** the Start from Scratch pool is only $3,000 ($1,500 / $1,000 / $500). Keep the Uniswap work small.
 - **Hedera:** you only qualify for the track you're building on (Start from Scratch). How "Most Profitable" gets measured is still unanswered: absolute profit or margin, whether off-chain costs count, and the accounting period. Ask in `#partner-hedera`.
