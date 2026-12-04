@@ -17,6 +17,7 @@ import { AGENT_ID, BASE_URL, CHAIN_ID, IDENTITY_REGISTRY, REGISTRATION_PATH, reg
 import { SCHEMAS, ucpProfile } from "./ucp.js";
 import { ENS_NAME } from "./ens.js";
 import { syncEns } from "./ens-sync.js";
+import { BUYERS, buyersFrom, namedBuyers, syncBuyers } from "./buyers.js";
 import { rebalance } from "./treasury.js";
 import { approve, RULES, runTrader } from "./trader.js";
 import { DASHBOARD_HTML, dashboardData } from "./dashboard.js";
@@ -125,7 +126,7 @@ app.get("/", (c) =>
       "GET /brief": `${Number(BRIEF_PRICE) / 1e8} HBAR (${NETWORK})`,
     },
     docs: `${BASE_URL}/docs`,
-    free: ["GET /dashboard", "GET /docs", "GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`, "GET /.well-known/ucp"],
+    free: ["GET /dashboard", "GET /docs", "GET /buyers", "GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`, "GET /.well-known/ucp"],
     pairs,
     payTo: PAY_TO,
     signer: signerAddress,
@@ -191,7 +192,24 @@ app.post("/score", async (c) => {
   const fail = (e: unknown) => ({ error: String((e as Error).message).slice(0, 200) });
   const skipped = { skipped: "runs with the hourly ENS update" };
   const [treasury, trader] = "tx" in ens ? await Promise.all([rebalance().catch(fail), runTrader().catch(fail)]) : [skipped, skipped];
-  return c.json({ scored, ens, treasury, trader });
+  // Then name new buyers under buyers.spread.eth (after the other Sepolia jobs, so nonces don't clash).
+  const buyers = "tx" in ens ? await readTopic("ledger", 100).then((l) => syncBuyers(outsideBuyers(l))).catch(fail) : skipped;
+  return c.json({ scored, ens, treasury, trader, buyers });
+});
+
+// Outside agents that have paid Spread, each named under buyers.spread.eth (Sepolia).
+const outsideBuyers = (ledger: Awaited<ReturnType<typeof readTopic>>) => {
+  const partners = swapPartners(ledger);
+  return buyersFrom(ledger, OWN_ACCOUNTS, (m) => Boolean(m.body.reciprocal) || partners.has(String(m.body.from)));
+};
+app.get("/buyers", async (c) => {
+  const buyers = outsideBuyers(await readTopic("ledger", 100));
+  const named = await namedBuyers(buyers);
+  return c.json({
+    ens: BUYERS.name,
+    note: "Counts cover the last 100 ledger messages. Names are registered hourly by Spread's agent key, which may only register names and set records under buyers.spread.eth.",
+    buyers: buyers.map((b) => ({ ...b, named: named.has(b.account) })),
+  });
 });
 
 // The trader's rules and its recent decisions (from HCS).
