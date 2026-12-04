@@ -238,7 +238,7 @@ button{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;b
  .card{min-height:0} .note,.split2{margin-top:10px} .big{font-size:52px}.rate{font-size:60px}.feed{max-height:260px}
  .foot code{display:block;overflow-x:auto;white-space:nowrap;max-width:100%}.foot .sp{margin-left:0}
 }
-@media (prefers-reduced-motion:reduce){*{animation:none!important}.card{opacity:1;transform:none}.coin .s,.coin .ring{stroke-dashoffset:0!important}.coin .top{transform:translate(-28px,0)}.coin .bot{transform:translate(28px,0)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}#splash{transition:none}.card{opacity:1;transform:none}.coin .s,.coin .ring{stroke-dashoffset:0!important}.coin .top{transform:translate(-28px,0)}.coin .bot{transform:translate(28px,0)}}
 </style></head><body><div id="splash">${mark("s", "intro", 132)}<p>reading Hedera</p></div><div class="app">
 <header class="mast">
  <a class="brand" href="/dashboard" aria-label="Spread">${mark("h", "idle")}<span>spread</span></a>
@@ -304,7 +304,7 @@ function revenue(d){
  const row=(c,label,v)=>'<div class="row"><i style="background:'+c+'"></i><span>'+label+'</span><span>'+v.count+" sale"+(v.count===1?"":"s")+"</span><b>"+fmt(v.hbar,2)+" ℏ</b></div>";
  const B=d.balances,E=d.expenses;
  return '<div class="k"><span>Revenue · HCS ledger</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.ledger)+'">ledger ↗</a></div>'+
- '<div class="rev-big">'+R.outside.buyers+' <span style="font-size:15px;color:var(--mute)">outside buyer'+(R.outside.buyers===1?"":"s")+"</span></div>"+
+ '<div class="rev-big">'+R.outside.buyers+' <span style="font:500 13px var(--mono);letter-spacing:0;margin-left:6px;color:var(--mute)">outside buyer'+(R.outside.buyers===1?"":"s")+"</span></div>"+
  '<div class="bar">'+seg(R.outside,"var(--amber)")+seg(R.reciprocal,"var(--sky)")+seg(R.internal,"var(--rule2)")+"</div>"+
  '<div class="rows">'+row("var(--amber)","outside",R.outside)+row("var(--sky)","barter (reciprocal)",R.reciprocal)+row("var(--rule2)","internal (our test wallets)",R.internal)+"</div>"+
  '<div class="split2"><div class="mini"><div class="k">paid out</div><div class="v">$'+fmt(E.usd,3)+'</div><div class="s">'+E.count+" LLM call"+(E.count===1?"":"s")+" to Rhizo "+(E.last?tx(E.last.tx):"")+"</div></div>"+
