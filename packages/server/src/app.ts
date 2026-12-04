@@ -30,6 +30,10 @@ const OWN_ACCOUNTS = new Set(
 // topic as a hash of the code, so a code works once across every server instance.
 const TRIAL_CODES = new Set((process.env.TRIAL_CODES || "").split(",").map((s) => s.trim()).filter(Boolean));
 
+// Teams Spread also buys from (barter). Their payments are real, but labelled apart from outside
+// sales until Hedera confirms that cross-team buying counts as outside revenue.
+const RECIPROCAL_ACCOUNTS = new Set((process.env.RECIPROCAL_ACCOUNTS || "").split(",").map((s) => s.trim()).filter(Boolean));
+
 async function trialAlreadyUsed(code: string): Promise<boolean> {
   const h = hashCode(code);
   const msgs = await readTopic("signals", 100);
@@ -41,6 +45,7 @@ const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: F
   .onAfterSettle(async ({ result }) => {
     if (!result.success) return;
     const internal = OWN_ACCOUNTS.has(String(result.payer));
+    const reciprocal = RECIPROCAL_ACCOUNTS.has(String(result.payer));
     console.log(`sale: ${PRICE} tinybar from ${result.payer}${internal ? " (internal)" : ""} tx ${result.transaction}`);
     await publish("ledger", {
       kind: "revenue",
@@ -48,6 +53,7 @@ const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: F
       tinybar: PRICE,
       from: result.payer,
       internal,
+      ...(reciprocal ? { reciprocal } : {}),
       tx: result.transaction,
       product: "signal/divergence",
     });
@@ -99,14 +105,19 @@ app.get("/track-record", async (c) => {
   await scoreDue().catch((e) => console.error("score:", (e as Error).message));
   const [ledger, signals, score] = await Promise.all([readTopic("ledger", 100), readTopic("signals", 100), hitRate()]);
   const revenue = ledger.filter((m) => m.body.kind === "revenue");
-  const outside = revenue.filter((m) => !m.body.internal && !OWN_ACCOUNTS.has(String(m.body.from)));
+  const isReciprocal = (m: (typeof revenue)[number]) => Boolean(m.body.reciprocal) || RECIPROCAL_ACCOUNTS.has(String(m.body.from));
+  const external = revenue.filter((m) => !m.body.internal && !OWN_ACCOUNTS.has(String(m.body.from)));
+  const outside = external.filter((m) => !isReciprocal(m));
+  const reciprocal = external.filter(isReciprocal);
   return c.json({
     sales: revenue.length,
     outsideSales: outside.length,
     outsideBuyers: [...new Set(outside.map((m) => m.body.from))],
+    // Sales to teams Spread also buys from; kept out of outsideSales until Hedera rules on barter.
+    reciprocalSales: reciprocal.length,
     signalsPublished: signals.length,
     score,
-    recentSales: revenue.slice(0, 20).map((m) => ({ at: m.at, from: m.body.from, internal: Boolean(m.body.internal), tx: m.body.tx })),
+    recentSales: revenue.slice(0, 20).map((m) => ({ at: m.at, from: m.body.from, internal: Boolean(m.body.internal), reciprocal: isReciprocal(m), tx: m.body.tx })),
     topics: Object.fromEntries(Object.entries(topics).map(([k, id]) => [k, { id, hashscan: hashscan(`topic/${id}`) }])),
   });
 });
