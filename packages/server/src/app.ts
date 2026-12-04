@@ -16,6 +16,7 @@ import { ENS_NAME } from "./ens.js";
 import { syncEns } from "./ens-sync.js";
 import { rebalance } from "./treasury.js";
 import { approve, RULES, runTrader } from "./trader.js";
+import { DASHBOARD_HTML, dashboardData } from "./dashboard.js";
 
 // The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
 
@@ -97,7 +98,7 @@ app.get("/", (c) =>
       "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
       "GET /signal/regime?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
     },
-    free: ["GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`],
+    free: ["GET /dashboard", "GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`],
     pairs,
     payTo: PAY_TO,
     signer: signerAddress,
@@ -173,6 +174,10 @@ app.post("/trader/approve/:id", async (c) => {
   if (!token || c.req.header("x-approval-token") !== token) return c.json({ error: "unauthorized" }, 401);
   return c.json(await approve(c.req.param("id"), "human"));
 });
+
+// The live dashboard (for people) and the JSON behind it.
+app.get("/dashboard", (c) => c.html(DASHBOARD_HTML));
+app.get("/dashboard/data", async (c) => c.json(await dashboardData(OWN_ACCOUNTS, RECIPROCAL_ACCOUNTS)));
 
 app.use(paymentMiddlewareFromHTTPServer(httpServer));
 
