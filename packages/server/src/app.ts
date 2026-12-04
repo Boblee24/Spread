@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { paymentMiddlewareFromHTTPServer, x402HTTPResourceServer, x402ResourceServer } from "@x402/hono";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
+import { declarePaymentIdentifierExtension, PAYMENT_IDENTIFIER } from "@x402/extensions/payment-identifier";
 import type { Network } from "@x402/core/types";
 import { computeSignal, pairs } from "./signal.js";
 import type { Pair } from "./prices.js";
@@ -41,6 +42,9 @@ const TRIAL_CODES = new Set((process.env.TRIAL_CODES || "").split(",").map((s) =
 // Teams Spread also buys from (barter). Their payments are real, but labelled apart from outside
 // sales until Hedera confirms that cross-team buying counts as outside revenue.
 const RECIPROCAL_ACCOUNTS = new Set((process.env.RECIPROCAL_ACCOUNTS || "").split(",").map((s) => s.trim()).filter(Boolean));
+// Plus every account Spread itself paid in a purchase marked reciprocal on the ledger (scripts/buy-from.ts).
+const swapPartners = (ledger: { body: Record<string, unknown> }[]) =>
+  new Set([...RECIPROCAL_ACCOUNTS, ...ledger.filter((m) => m.body.kind === "expense" && m.body.reciprocal).map((m) => String(m.body.to))]);
 
 async function trialAlreadyUsed(code: string): Promise<boolean> {
   const h = hashCode(code);
@@ -53,7 +57,7 @@ const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: F
   .onAfterSettle(async ({ result, requirements, paymentPayload }) => {
     if (!result.success) return;
     const internal = OWN_ACCOUNTS.has(String(result.payer));
-    const reciprocal = RECIPROCAL_ACCOUNTS.has(String(result.payer));
+    const reciprocal = swapPartners(await readTopic("ledger", 100).catch(() => [])).has(String(result.payer));
     const product = new URL(String(paymentPayload.resource?.url ?? "http://x/signal/divergence")).pathname.slice(1);
     console.log(`sale: ${requirements.amount} tinybar from ${result.payer}${internal ? " (internal)" : ""} tx ${result.transaction}`);
     await publish("ledger", {
@@ -68,6 +72,10 @@ const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: F
     });
   });
 
+// Tell buyers retries are safe: an Idempotency-Key header or a payment-identifier id (x402 extension)
+// that was already paid for gets the same answer back, and the new payment is never settled.
+const RETRY_SAFE = { [PAYMENT_IDENTIFIER]: declarePaymentIdentifierExtension(false) };
+
 const routes = {
   "GET /signal/divergence": {
     accepts: { scheme: "exact", network: NETWORK, payTo: PAY_TO, price: { asset: "0.0.0", amount: PRICE } },
@@ -75,6 +83,7 @@ const routes = {
     mimeType: "application/json",
     serviceName: "Spread",
     tags: ["price", "signal", "defi", "arbitrage", "hedera"],
+    extensions: RETRY_SAFE,
   },
   "GET /signal/regime": {
     accepts: { scheme: "exact", network: NETWORK, payTo: PAY_TO, price: { asset: "0.0.0", amount: PRICE } },
@@ -82,6 +91,7 @@ const routes = {
     mimeType: "application/json",
     serviceName: "Spread",
     tags: ["volatility", "regime", "signal", "defi", "hedera"],
+    extensions: RETRY_SAFE,
   },
   "GET /brief": {
     accepts: { scheme: "exact", network: NETWORK, payTo: PAY_TO, price: { asset: "0.0.0", amount: BRIEF_PRICE } },
@@ -143,7 +153,8 @@ app.get("/track-record", async (c) => {
   await scoreDue().catch((e) => console.error("score:", (e as Error).message));
   const [ledger, signals, score] = await Promise.all([readTopic("ledger", 100), readTopic("signals", 100), hitRate()]);
   const revenue = ledger.filter((m) => m.body.kind === "revenue");
-  const isReciprocal = (m: (typeof revenue)[number]) => Boolean(m.body.reciprocal) || RECIPROCAL_ACCOUNTS.has(String(m.body.from));
+  const partners = swapPartners(ledger);
+  const isReciprocal = (m: (typeof revenue)[number]) => Boolean(m.body.reciprocal) || partners.has(String(m.body.from));
   const external = revenue.filter((m) => !m.body.internal && !OWN_ACCOUNTS.has(String(m.body.from)));
   const outside = external.filter((m) => !isReciprocal(m));
   const reciprocal = external.filter(isReciprocal);
@@ -213,7 +224,7 @@ app.get("/og.png", brandFile("og.png"));
 
 // The live dashboard (for people) and the JSON behind it.
 app.get("/dashboard", (c) => c.html(DASHBOARD_HTML));
-app.get("/dashboard/data", async (c) => c.json(await dashboardData(OWN_ACCOUNTS, RECIPROCAL_ACCOUNTS)));
+app.get("/dashboard/data", async (c) => c.json(await dashboardData(OWN_ACCOUNTS, swapPartners(await readTopic("ledger", 100).catch(() => [])))));
 
 // Retries are free. A buyer whose client times out and resends the same PAYMENT-SIGNATURE, or the
 // same Idempotency-Key with a fresh payment, gets what the first payment already bought. This runs
@@ -225,15 +236,15 @@ const replays = new Map<string, object>();
 const payRef = (h: string) => createHash("sha256").update(h).digest("hex").slice(0, 16);
 app.use(async (c, next) => {
   if (!REPLAYABLE.has(c.req.path)) return next();
-  const { pay, idem } = paid(c);
-  if (!pay && !idem) return next();
-  let body = (pay && replays.get(pay)) || (idem && replays.get(idem)) || undefined;
+  const { pay, idem, pid } = paid(c);
+  if (!pay && !idem && !pid) return next();
+  let body = (pay && replays.get(pay)) || (idem && replays.get(idem)) || (pid && replays.get(pid)) || undefined;
   if (!body) {
     const sold = (await readTopic("signals", 100))
-      .filter((m) => (pay && m.body.pay === pay) || (idem && m.body.idem === idem))
+      .filter((m) => (pay && m.body.pay === pay) || (idem && m.body.idem === idem) || (pid && m.body.pid === pid))
       .sort((a, b) => a.seq - b.seq);
     if (sold.length) {
-      const items = sold.map(({ body: { v, kind, pay, idem, product, trial, ...signal } }) => signal);
+      const items = sold.map(({ body: { v, kind, pay, idem, pid, product, trial, ...signal } }) => signal);
       body = c.req.path === "/signal/regime" ? { regimes: items, refused: [] } : { signals: items, refused: [] };
     }
   }
@@ -279,12 +290,23 @@ app.get("/signal/regime", async (c) => {
   }));
 });
 
-// Short refs for the payment and the Idempotency-Key behind this request (see the replay middleware).
-function paid(c: Context): { pay?: string; idem?: string } {
+// Short refs for the payment, the Idempotency-Key and the payment-identifier id behind this request
+// (see the replay middleware). Keys are scoped to the path and query, so one key can't buy two products.
+function paid(c: Context): { pay?: string; idem?: string; pid?: string } {
   const sig = c.req.header("payment-signature") ?? c.req.header("x-payment");
   const key = c.req.header("idempotency-key");
   const u = new URL(c.req.url);
-  return { ...(sig ? { pay: payRef(sig) } : {}), ...(key ? { idem: payRef(`${key} ${u.pathname}${u.search}`) } : {}) };
+  const scope = (k: string) => payRef(`${k} ${u.pathname}${u.search}`);
+  const id = sig ? paymentId(sig) : undefined;
+  return { ...(sig ? { pay: payRef(sig) } : {}), ...(key ? { idem: scope(key) } : {}), ...(id ? { pid: scope(`pid:${id}`) } : {}) };
+}
+function paymentId(sig: string): string | undefined {
+  try {
+    const id = JSON.parse(Buffer.from(sig, "base64").toString()).extensions?.[PAYMENT_IDENTIFIER]?.info?.id;
+    return typeof id === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(id) ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }
 function remember<T extends object>(c: Context, body: T): T {
   for (const ref of Object.values(paid(c))) replays.set(ref, body);
