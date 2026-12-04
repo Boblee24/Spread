@@ -4,7 +4,7 @@ name: Score signals
 # POST /score checks every sold signal past its horizon and posts the outcome to HCS.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "3-59/10 * * * *" # off the :00 peak, when GitHub drops scheduled runs
   workflow_dispatch:
 
 jobs:
