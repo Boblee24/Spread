@@ -108,7 +108,7 @@ Spread is **[`spread.eth`](https://sepolia.app.ens.domains/spread.eth)** on ENSv
 | `x402-endpoint`, `price`, `hedera-account` | the paid endpoint, its price and Spread's Hedera account |
 | `hit-rate`, `signals-scored`, `sales`, `updated-at` | live stats, written by Spread itself |
 
-Each live product also gets its own subname, **`divergence.spread.eth`**, with its own endpoint, price and agent-context. The subnames live in Spread's own subname registry (an ENSv2 UserRegistry linked under `spread.eth`), so each one is a token Spread holds, and `spread.eth` lists them in its `products` record. Names are only added for products that are live.
+Each live product also gets its own subname, **`divergence.spread.eth`**, **`regime.spread.eth`** and **`brief.spread.eth`**, each with its own endpoint, price and agent-context. The subnames live in Spread's own subname registry (an ENSv2 UserRegistry linked under `spread.eth`), so each one is a token Spread holds, and `spread.eth` lists them in its `products` record. Names are only added for products that are live.
 
 The owner wallet granted the agent key `setText` on those four live-stat keys and nothing else (ENSv2 role-based access). Spread updates them about once an hour when `POST /score` runs.
 

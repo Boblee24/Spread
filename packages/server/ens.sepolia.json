@@ -6,6 +6,8 @@
   "subregistry": "0x0B96E3d5ca41AE77Ce08B2584647b1A1Ad1A5A92",
   "subregistryLinked": true,
   "subnames": {
-    "divergence": "divergence.spread.eth"
+    "divergence": "divergence.spread.eth",
+    "regime": "regime.spread.eth",
+    "brief": "brief.spread.eth"
   }
 }

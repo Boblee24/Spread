@@ -20,6 +20,22 @@ const SUBNAMES: Record<string, Record<string, string>> = {
     price: "0.01 HBAR",
     url: BASE_URL,
   },
+  regime: {
+    description: `Spread's volatility regime (calm, normal or stressed) for ${pairs.join(", ")}, from 2 hours of Uniswap v3 oracle prices, signed.`,
+    "agent-context": `Pay 0.01 HBAR over x402 (Hedera testnet) at ${BASE_URL}/signal/regime?pair=ETH/USD. Response: signed regime JSON (regime, annualVolPct, maxMove5mBps). Verify: EIP-191 over id, signer ${signerAddress}.`,
+    "agent-endpoint[web]": `${BASE_URL}/signal/regime`,
+    "x402-endpoint": `${BASE_URL}/signal/regime`,
+    price: "0.01 HBAR",
+    url: BASE_URL,
+  },
+  brief: {
+    description: "Spread's brief: the current signed signals plus a short plain-English read of them, written by an LLM Spread pays for over x402.",
+    "agent-context": `Pay 0.05 HBAR over x402 (Hedera testnet) at ${BASE_URL}/brief. Response: { signals: [signed signals], brief: { text, model, cost, tx } }.`,
+    "agent-endpoint[web]": `${BASE_URL}/brief`,
+    "x402-endpoint": `${BASE_URL}/brief`,
+    price: "0.05 HBAR",
+    url: BASE_URL,
+  },
 };
 
 const STATE = new URL("../../ens.sepolia.json", import.meta.url);
