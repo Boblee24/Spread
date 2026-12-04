@@ -215,21 +215,25 @@ app.get("/og.png", brandFile("og.png"));
 app.get("/dashboard", (c) => c.html(DASHBOARD_HTML));
 app.get("/dashboard/data", async (c) => c.json(await dashboardData(OWN_ACCOUNTS, RECIPROCAL_ACCOUNTS)));
 
-// Retries are free. A buyer whose client times out and resends the same PAYMENT-SIGNATURE gets the
-// signals that payment already bought, instead of a fresh 402 that invites paying twice. The
-// payment is recognised by a hash of its header, kept in memory and on each signal's HCS record.
+// Retries are free. A buyer whose client times out and resends the same PAYMENT-SIGNATURE, or the
+// same Idempotency-Key with a fresh payment, gets what the first payment already bought. This runs
+// before the payment middleware, so the fresh payment is never settled. Requests are recognised by
+// a hash of the payment header or of the key (with the path and query), kept in memory and on each
+// signal's HCS record so a different server instance can find them too.
 const REPLAYABLE = new Set(["/signal/divergence", "/signal/regime"]);
 const replays = new Map<string, object>();
 const payRef = (h: string) => createHash("sha256").update(h).digest("hex").slice(0, 16);
 app.use(async (c, next) => {
-  const sig = c.req.header("payment-signature") ?? c.req.header("x-payment");
-  if (!sig || !REPLAYABLE.has(c.req.path)) return next();
-  const ref = payRef(sig);
-  let body = replays.get(ref);
+  if (!REPLAYABLE.has(c.req.path)) return next();
+  const { pay, idem } = paid(c);
+  if (!pay && !idem) return next();
+  let body = (pay && replays.get(pay)) || (idem && replays.get(idem)) || undefined;
   if (!body) {
-    const sold = (await readTopic("signals", 100)).filter((m) => m.body.pay === ref).sort((a, b) => a.seq - b.seq);
+    const sold = (await readTopic("signals", 100))
+      .filter((m) => (pay && m.body.pay === pay) || (idem && m.body.idem === idem))
+      .sort((a, b) => a.seq - b.seq);
     if (sold.length) {
-      const items = sold.map(({ body: { v, kind, pay, product, trial, ...signal } }) => signal);
+      const items = sold.map(({ body: { v, kind, pay, idem, product, trial, ...signal } }) => signal);
       body = c.req.path === "/signal/regime" ? { regimes: items, refused: [] } : { signals: items, refused: [] };
     }
   }
@@ -275,17 +279,16 @@ app.get("/signal/regime", async (c) => {
   }));
 });
 
-// The payment behind this request, as a short ref (see the replay middleware above).
-function paid(c: Context): { pay?: string } {
+// Short refs for the payment and the Idempotency-Key behind this request (see the replay middleware).
+function paid(c: Context): { pay?: string; idem?: string } {
   const sig = c.req.header("payment-signature") ?? c.req.header("x-payment");
-  return sig ? { pay: payRef(sig) } : {};
+  const key = c.req.header("idempotency-key");
+  const u = new URL(c.req.url);
+  return { ...(sig ? { pay: payRef(sig) } : {}), ...(key ? { idem: payRef(`${key} ${u.pathname}${u.search}`) } : {}) };
 }
 function remember<T extends object>(c: Context, body: T): T {
-  const ref = paid(c).pay;
-  if (ref) {
-    replays.set(ref, body);
-    if (replays.size > 500) replays.delete(replays.keys().next().value!);
-  }
+  for (const ref of Object.values(paid(c))) replays.set(ref, body);
+  while (replays.size > 500) replays.delete(replays.keys().next().value!);
   return body;
 }
 
