@@ -70,8 +70,8 @@ export type Decision = {
   tx?: string;
 };
 
-const edge = (s: Signal) => Math.round((Math.abs(s.divergenceBps) - s.costBps) * 10) / 10;
-const sizeFor = (edgeBps: number) => Math.round((RULES.baseHbar + RULES.perEdgeBpsHbar * edgeBps) * 100) / 100;
+export const edge = (s: Pick<Signal, "divergenceBps" | "costBps">) => Math.round((Math.abs(s.divergenceBps) - s.costBps) * 10) / 10;
+export const sizeFor = (edgeBps: number) => Math.round((RULES.baseHbar + RULES.perEdgeBpsHbar * edgeBps) * 100) / 100;
 
 // Recent trade decisions from HCS: the only state the trader has, so it runs the same anywhere.
 async function history() {
@@ -86,7 +86,7 @@ async function history() {
 }
 
 // Guardrails for a proposed size. Returns the first rule it breaks, or null.
-function guardrail(size: number, h: Awaited<ReturnType<typeof history>>, opts: { approved?: boolean } = {}) {
+export function guardrail(size: number, h: { volume24h: number; lastTradeAt?: string }, opts: { approved?: boolean } = {}) {
   if (size > RULES.maxTradeHbar) return { status: "blocked" as const, reason: `size ${size} HBAR is over the per-trade cap of ${RULES.maxTradeHbar}` };
   if (h.volume24h + size > RULES.dailyCapHbar)
     return { status: "blocked" as const, reason: `would take 24h volume to ${h.volume24h + size} HBAR, over the daily cap of ${RULES.dailyCapHbar}` };

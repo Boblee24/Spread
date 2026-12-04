@@ -32,22 +32,32 @@ export type Regime = {
 
 const abi = parseAbi(["function observe(uint32[] secondsAgos) view returns (int56[] tickCumulatives, uint160[] secondsPerLiquidityCumulativeX128s)"]);
 
-export async function regime(pair: Pair): Promise<Regime> {
-  const pool = uniswapPool(pair);
-  const ago = Array.from({ length: STEPS + 1 }, (_, i) => (STEPS - i) * STEP_SEC); // oldest first
-  const [cum] = await eth.readContract({ address: pool, abi, functionName: "observe", args: [ago] });
+// Realised volatility from tick cumulatives taken STEP_SEC apart (oldest first).
+export function volatility(cum: readonly bigint[]): { annualVolPct: number; maxMove5mBps: number } {
   const avgTick = cum.slice(1).map((c, i) => Number(c - cum[i]) / STEP_SEC);
   const returns = avgTick.slice(1).map((t, i) => (t - avgTick[i]) * LN_TICK); // sign doesn't matter for vol
   const mean = returns.reduce((a, r) => a + r, 0) / returns.length;
   const variance = returns.reduce((a, r) => a + (r - mean) ** 2, 0) / (returns.length - 1);
-  const annualVolPct = Math.round(Math.sqrt(variance * PER_YEAR) * 1000) / 10;
-  const bands = BANDS[pair];
+  return {
+    annualVolPct: Math.round(Math.sqrt(variance * PER_YEAR) * 1000) / 10,
+    maxMove5mBps: Math.round(Math.max(...returns.map(Math.abs)) * 10_000 * 10) / 10,
+  };
+}
+
+export const classify = (pair: Pair, annualVolPct: number): Regime["regime"] =>
+  annualVolPct < BANDS[pair].calm ? "calm" : annualVolPct > BANDS[pair].stressed ? "stressed" : "normal";
+
+export async function regime(pair: Pair): Promise<Regime> {
+  const pool = uniswapPool(pair);
+  const ago = Array.from({ length: STEPS + 1 }, (_, i) => (STEPS - i) * STEP_SEC); // oldest first
+  const [cum] = await eth.readContract({ address: pool, abi, functionName: "observe", args: [ago] });
+  const { annualVolPct, maxMove5mBps } = volatility(cum);
   return {
     pair,
-    regime: annualVolPct < bands.calm ? "calm" : annualVolPct > bands.stressed ? "stressed" : "normal",
+    regime: classify(pair, annualVolPct),
     annualVolPct,
-    maxMove5mBps: Math.round(Math.max(...returns.map(Math.abs)) * 10_000 * 10) / 10,
-    bandsPct: bands,
+    maxMove5mBps,
+    bandsPct: BANDS[pair],
     windowMinutes: (STEPS * STEP_SEC) / 60,
     source: `uniswap-v3 oracle ${pool}`,
     at: new Date().toISOString(),
