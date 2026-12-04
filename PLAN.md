@@ -36,6 +36,12 @@ Payments from your own wallets don't count, so Enoch only counts as a buyer if h
 - **AI-assisted is fine, AI-only is not.** Keep your own design notes in `docs/`, write commit messages yourself, and explain your own decisions in the video.
 - **Video:** 2–4 minutes, at least 720p, voice only (no music), not sped up. These are hard requirements: the upload fails otherwise. No face needed; the demo is priority 1.
 - **Live deployment required:** a working link. A video alone doesn't qualify, and this also applies to ENS.
+- **From the kickoff (confirmed 4 Dec):**
+  - Deadline: **Sun 6 Dec, noon ET (18:00 WAT)**. Video max 4 min.
+  - Finalists need a live website a judge can use themselves, commits in small chunks, and someone on the Mon Zoom call.
+  - Judges want to know what AI did and what the team did (the thinking, edge cases, learning the SDK). Keep the plan files in the repo.
+  - Feedback Zoom session Fri 4 Dec, ending about 3pm ET.
+  - Recorded workshop: "Hedera x Claude Code: AI Skills for Hackathon Builders" (Jake Hall), on ETHGlobal's YouTube.
 
 ---
 
@@ -110,6 +116,10 @@ A job that re-checks prices after each signal's horizon, posts the outcome to HC
 ### 8. Regime model and brief
 - **Regime:** a realised-volatility classifier (calm / normal / stressed), tuned with Enoch's advice.
 - **`/brief`:** an LLM explains the signal. The prompt is hardened so ENS text records or buyer input can't inject instructions.
+- **LLM source:** Rhizo (Reza's x402 LLM on Hedera testnet, $0.002 per call in testnet USDC `0.0.429274`).
+  - **USDC problem (4 Dec):** Circle's faucet said "Tokens sent" twice, but nothing reached `0.0.11695211` (checked on the mirror node; auto-association is unlimited, so that isn't it). Others in `#partner-hedera` report the Circle Hedera faucet broken, with a 2-hour cooldown.
+  - Don't wait on it. Option: swap test HBAR for USDC on SaucerSwap testnet. Ask the user to retry Circle later if that fails.
+  - Don't take USDC from Reza: he declined, because Hedera checks wallet links for fake revenue.
 
 ### 9. Identity
 - **ERC-8004:** register in the IdentityRegistry on Hedera testnet (`0x8004A818BFB912233c491871b3d84c89A494BD9e`). Feedback goes to the ReputationRegistry (`0x8004B663056A597Dffe9eCcC1965A193B7388713`).
@@ -132,6 +142,7 @@ A job that re-checks prices after each signal's horizon, posts the outcome to HC
 - **Before submitting:** add `FEEDBACK.md` in the repo root and fill in Uniswap's developer feedback form.
 - **Uniswap AI toolkit** (installed): `swap-integration` for the Trading API and `viem-integration` for EVM calls. `pay-with-any-token` uses the Tempo CLI on Ethereum/Base/Arbitrum/Tempo only, so it can't pay x402 on Hedera. Don't rely on it.
 - Skip for Spread: v4 hooks, UniswapX, CCA (Solidity-heavy, not our product).
+- **Known risk (4 Dec):** SOFTALPHA reports Trading API `/quote` timing out on Base Sepolia for v3. Our Sepolia swap worked, but keep a QuoterV2 `eth_call` fallback ready for the demo.
 
 ### 12. Distribution (getting outside revenue in 3 days)
 **Who buys:** other teams' trading agents (the Smartest DeFi track) need prices and signals, and they're building now. Sell to builders, not end users.
@@ -160,6 +171,10 @@ A job that re-checks prices after each signal's horizon, posts the outcome to HC
   - **assia_builds (WardFi):** liquidation-protection agent on Hedera testnet that swaps collateral when a position turns risky. Needs price and divergence data: strong buyer. Also asked Uniswap whether self-deploying V2 on Hedera testnet counts.
   - **notgeld (Firebird Agent):** Lightning plus Uniswap. Possible buyer.
   - **Octa (Sentinel):** guarded trading agent on the Uniswap API + ENS. Competes on Uniswap/ENS, but its trader could buy divergence signals.
+- **Updates (4 Dec):**
+  - **Coderleone [NOCT]:** also building a signals agent for Most Profitable. Asked in `#partner-hedera` whether two teams buying from each other counts as outside revenue; unanswered.
+  - **Rule:** count cross-team buying as outside revenue only if Hedera confirms it. Label any such revenue separately in the ledger and README.
+  - **ENS competitors:** "Darwin" (JordanLyall): hire an agent by ENS name, pay per call in USDC on Base. "noema": EAC roles on subnames. Jose's ENS questions (ENSv2 on Sepolia, which ENSIP) are still unanswered.
 
 ### 13. Dashboard (the live link)
 - **Stack:** Next.js on Vercel. The agent and server run on Railway or Render, which must stay on through judging.
@@ -215,7 +230,7 @@ Port the guard contract and the 402 flow to Bitcoin Signet. Ask in `#partner-tac
 - 10:00–13:00: dashboard polish; README (setup, architecture, economic model, transaction links, track record).
 - 13:00–15:00: record the video (script about 3:30).
 - 15:00–17:00: submission form, images, prize selection.
-- **17:00 submit**, with a 1-hour buffer before the 18:00 deadline.
+- **17:00 submit**, with a 1-hour buffer before the 18:00 WAT (noon ET) deadline.
 
 **Mon 7 Dec 18:00 WAT live judging (if selected):** keep the agent funded and running, with your laptop charged and a backup hotspot ready.
 
