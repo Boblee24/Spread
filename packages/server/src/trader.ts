@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { AccountAllowanceApproveTransaction, TokenAssociateTransaction, ContractExecuteTransaction, Hbar, HbarUnit } from "@hiero-ledger/sdk";
 import { createPublicClient, defineChain, encodeFunctionData, http, parseAbi } from "viem";
 import { computeSignal, pairs, type Signal } from "./signal.js";
+import { regime } from "./regime.js";
 import { accountId, hederaClient } from "./hedera.js";
 import { publish, readTopic } from "./hcs.js";
 // Tokens must go to the account's EVM alias: Hedera rejects transfers to the long-zero form
@@ -20,6 +21,7 @@ export const RULES = {
   enabled: process.env.TRADER_ENABLED !== "false",
   minEdgeBps: num("TRADER_MIN_EDGE_BPS", 10), // gap must beat round-trip fees by at least this
   minConfidence: num("TRADER_MIN_CONFIDENCE", 0.3),
+  blockedRegimes: (process.env.TRADER_BLOCKED_REGIMES || "stressed").split(","), // no trades in a fast market
   baseHbar: num("TRADER_BASE_HBAR", 1), // size = base + perEdgeBps * edge, before caps
   perEdgeBpsHbar: num("TRADER_PER_EDGE_BPS_HBAR", 0.02),
   maxTradeHbar: num("TRADER_MAX_TRADE_HBAR", 5), // per-trade cap: refused above this
@@ -58,6 +60,8 @@ export type Decision = {
   costBps?: number;
   edgeBps?: number;
   confidence?: number;
+  regime?: string;
+  annualVolPct?: number;
   side?: Side;
   sizeHbar?: number;
   approvalId?: string;
@@ -117,6 +121,11 @@ export async function runTrader(opts: { size?: number; dryRun?: boolean } = {}):
   };
   if (edge(best) < RULES.minEdgeBps) return log({ ...base, reason: `best edge ${edge(best)} bps is under the ${RULES.minEdgeBps} bps minimum` });
   if (best.confidence < RULES.minConfidence) return log({ ...base, reason: `confidence ${best.confidence} is under ${RULES.minConfidence}` });
+  // In a fast market a gap can widen before it closes, and fills slip, so the trader stands aside.
+  const r = await regime(best.pair);
+  base.regime = r.regime;
+  base.annualVolPct = r.annualVolPct;
+  if (RULES.blockedRegimes.includes(r.regime)) return log({ ...base, reason: `regime is ${r.regime} (${r.annualVolPct}% annualised vol over 2 h)` });
 
   const side: Side = best.direction === "saucerswap-rich" ? "sell-hbar" : "buy-hbar";
   const sizeHbar = opts.size ?? Math.min(sizeFor(edge(best)), RULES.maxTradeHbar);
@@ -147,6 +156,9 @@ export async function approve(approvalId: string, approvedBy = "human"): Promise
   const freshSide: Side = fresh.direction === "saucerswap-rich" ? "sell-hbar" : "buy-hbar";
   if (freshSide !== p.side || edge(fresh) < RULES.minEdgeBps)
     return log({ ...p, status: "skipped", reason: `gap moved since the proposal (now ${fresh.divergenceBps} bps, edge ${edge(fresh)})`, approvedBy });
+  const r = await regime(p.pair as Signal["pair"]);
+  if (RULES.blockedRegimes.includes(r.regime))
+    return log({ ...p, status: "skipped", reason: `regime turned ${r.regime} (${r.annualVolPct}% vol) before approval`, approvedBy });
   const stop = guardrail(p.sizeHbar!, h, { approved: true });
   if (stop) return log({ ...p, ...stop, approvedBy });
   return log(await execute({ ...p, approvedBy }, p.side!, p.sizeHbar!));
