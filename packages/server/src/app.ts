@@ -135,9 +135,12 @@ app.get("/track-record", async (c) => {
   });
 });
 
-// Scores signals whose horizon has passed and posts outcomes to HCS. Called by the GitHub
-// Action every 15 minutes; safe to call by anyone (it only scores what's due).
+// Scores signals whose horizon has passed and posts outcomes to HCS, then runs the hourly jobs.
+// Called every 10 minutes by cron-job.org (GitHub's schedule never fired for this repo).
 app.post("/score", async (c) => {
+  // With SCORE_TOKEN set, only the scheduler (header x-score-token) may run the hourly jobs.
+  const token = process.env.SCORE_TOKEN;
+  if (token && c.req.header("x-score-token") !== token) return c.json({ error: "unauthorized" }, 401);
   const scored = await scoreDue();
   // Then refresh spread.eth's live stats (at most hourly; failures don't block scoring).
   const ens = await Promise.all([hitRate(), readTopic("ledger", 100)])
