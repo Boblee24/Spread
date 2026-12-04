@@ -9,5 +9,10 @@
     "divergence": "divergence.spread.eth",
     "regime": "regime.spread.eth",
     "brief": "brief.spread.eth"
+  },
+  "buyers": {
+    "resolver": "0x38cD2dA3085c9cE166c9E8D8aE7b02A93708f32c",
+    "registry": "0x4060231e7deFf414c173e6e598AA309F41C87b29",
+    "name": "buyers.spread.eth"
   }
 }
