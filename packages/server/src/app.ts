@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { paymentMiddlewareFromHTTPServer, x402HTTPResourceServer, x402ResourceServer } from "@x402/hono";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
@@ -19,6 +19,7 @@ import { syncEns } from "./ens-sync.js";
 import { rebalance } from "./treasury.js";
 import { approve, RULES, runTrader } from "./trader.js";
 import { DASHBOARD_HTML, dashboardData } from "./dashboard.js";
+import { BRAND } from "./brand.js";
 
 // The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
 
@@ -195,6 +196,18 @@ app.post("/trader/approve/:id", async (c) => {
   if (!token || c.req.header("x-approval-token") !== token) return c.json({ error: "unauthorized" }, 401);
   return c.json(await approve(c.req.param("id"), "human"));
 });
+
+// Brand files (logo, icons, link-preview image), embedded at build time.
+const brandFile = (name: string) => (c: Context) => {
+  const f = BRAND[name];
+  if (!f) return c.notFound();
+  return c.body(Buffer.from(f.b64, "base64"), 200, { "content-type": f.type, "cache-control": "public, max-age=86400" });
+};
+app.get("/brand/:file", (c) => brandFile(c.req.param("file"))(c));
+app.get("/favicon.svg", brandFile("favicon.svg"));
+app.get("/favicon.ico", brandFile("favicon-32.png"));
+app.get("/apple-touch-icon.png", brandFile("apple-touch-icon.png"));
+app.get("/og.png", brandFile("og.png"));
 
 // The live dashboard (for people) and the JSON behind it.
 app.get("/dashboard", (c) => c.html(DASHBOARD_HTML));
