@@ -215,6 +215,28 @@ app.get("/og.png", brandFile("og.png"));
 app.get("/dashboard", (c) => c.html(DASHBOARD_HTML));
 app.get("/dashboard/data", async (c) => c.json(await dashboardData(OWN_ACCOUNTS, RECIPROCAL_ACCOUNTS)));
 
+// Retries are free. A buyer whose client times out and resends the same PAYMENT-SIGNATURE gets the
+// signals that payment already bought, instead of a fresh 402 that invites paying twice. The
+// payment is recognised by a hash of its header, kept in memory and on each signal's HCS record.
+const REPLAYABLE = new Set(["/signal/divergence", "/signal/regime"]);
+const replays = new Map<string, object>();
+const payRef = (h: string) => createHash("sha256").update(h).digest("hex").slice(0, 16);
+app.use(async (c, next) => {
+  const sig = c.req.header("payment-signature") ?? c.req.header("x-payment");
+  if (!sig || !REPLAYABLE.has(c.req.path)) return next();
+  const ref = payRef(sig);
+  let body = replays.get(ref);
+  if (!body) {
+    const sold = (await readTopic("signals", 100)).filter((m) => m.body.pay === ref).sort((a, b) => a.seq - b.seq);
+    if (sold.length) {
+      const items = sold.map(({ body: { v, kind, pay, product, trial, ...signal } }) => signal);
+      body = c.req.path === "/signal/regime" ? { regimes: items, refused: [] } : { signals: items, refused: [] };
+    }
+  }
+  if (!body) return next();
+  c.header("x-spread-replay", "already paid");
+  return c.json(body);
+});
 app.use(paymentMiddlewareFromHTTPServer(httpServer));
 
 app.get("/signal/divergence", async (c) => {
@@ -225,12 +247,12 @@ app.get("/signal/divergence", async (c) => {
   const code = c.req.header("x-spread-trial");
   const trial = code && TRIAL_CODES.has(code) ? hashCode(code) : undefined;
   await Promise.all(
-    results.flatMap((r) => (r.status === "fulfilled" ? [publish("signals", { kind: trial ? "trial" : "sold", ...(trial ? { trial } : {}), ...r.value })] : [])),
+    results.flatMap((r) => (r.status === "fulfilled" ? [publish("signals", { kind: trial ? "trial" : "sold", ...(trial ? { trial } : {}), ...paid(c), ...r.value })] : [])),
   );
-  return c.json({
+  return c.json(remember(c, {
     signals: results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
     refused: results.flatMap((r, i) => (r.status === "rejected" ? [{ pair: list[i], reason: String(r.reason?.message ?? r.reason) }] : [])),
-  });
+  }));
 });
 
 // Same signing scheme as the divergence signal: id = sha256 of the body, EIP-191 signature over the id.
@@ -246,12 +268,26 @@ app.get("/signal/regime", async (c) => {
     }),
   );
   const regimes = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  await Promise.all(regimes.map((r) => publish("signals", { kind: "sold", product: "regime", ...r })));
-  return c.json({
+  await Promise.all(regimes.map((r) => publish("signals", { kind: "sold", product: "regime", ...paid(c), ...r })));
+  return c.json(remember(c, {
     regimes,
     refused: results.flatMap((r, i) => (r.status === "rejected" ? [{ pair: list[i], reason: String(r.reason?.message ?? r.reason) }] : [])),
-  });
+  }));
 });
+
+// The payment behind this request, as a short ref (see the replay middleware above).
+function paid(c: Context): { pay?: string } {
+  const sig = c.req.header("payment-signature") ?? c.req.header("x-payment");
+  return sig ? { pay: payRef(sig) } : {};
+}
+function remember<T extends object>(c: Context, body: T): T {
+  const ref = paid(c).pay;
+  if (ref) {
+    replays.set(ref, body);
+    if (replays.size > 500) replays.delete(replays.keys().next().value!);
+  }
+  return body;
+}
 
 function must(name: string): string {
   const v = process.env[name];
