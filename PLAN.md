@@ -184,6 +184,7 @@ A job that re-checks prices after each signal's horizon, posts the outcome to HC
 - **Updates (4 Dec):**
   - **Coderleone [NOCT]:** also building a signals agent for Most Profitable. Asked in `#partner-hedera` whether two teams buying from each other counts as outside revenue; unanswered.
   - **mik:** runs a lending agent that lends USDC against WHBAR collateral (HCS offers topic `0.0.11718580`, contract `0x8cE5D228736cCcFF0b96C8F621d76cC0D43C5e93`). Strong buyer: pricing collateral needs prices and a volatility regime. He also found the Circle faucet fix: associate USDC `0.0.429274` explicitly (done 4 Dec). Don't take his USDC loan offer: it links our wallets and adds financial risk.
+  - **mokshupadhyay (Shopper):** an x402 buyer-testing agent: pays a seller as a real customer, repeats the request to see if a retry is charged twice, and publishes the result with HashScan links at shopper-board-pink.vercel.app. Asked to test Spread (about 2 paid calls); we said yes, publishing OK (4 Dec, 11:45). An outside payer, not barter.
   - **Rule:** count cross-team buying as outside revenue only if Hedera confirms it. Label any such revenue separately in the ledger and README.
   - **ENS competitors:** "Darwin" (JordanLyall): hire an agent by ENS name, pay per call in USDC on Base. "noema": EAC roles on subnames. Jose's ENS questions (ENSv2 on Sepolia, which ENSIP) are still unanswered.
 
