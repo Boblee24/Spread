@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "npm run dev -w @spread/server",
     "buy": "npm run buy -w @spread/client",
-    "typecheck": "tsc -b packages/server packages/client packages/mcp"
+    "typecheck": "tsc -b packages/server packages/client packages/mcp",
+    "test": "npm test -w @spread/server"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
