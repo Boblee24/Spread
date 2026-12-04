@@ -96,6 +96,26 @@ server.registerTool(
 );
 
 server.registerTool(
+  "get_regime",
+  {
+    description:
+      "Buy a signed volatility regime (calm / normal / stressed) for 0.01 testnet HBAR, paid over x402. Computed from 2 hours of 5-minute TWAPs " +
+      "from the Uniswap v3 oracle; annualVolPct is the realised volatility. Signatures are checked before returning.",
+    inputSchema: { pair: z.enum(["ETH/USD", "BTC/USD"]).optional().describe("Omit for every pair.") },
+  },
+  async ({ pair }) => {
+    try {
+      const { body, payment } = await buy(`/signal/regime${pair ? `?pair=${encodeURIComponent(pair)}` : ""}`);
+      const regimes = (body.regimes ?? []) as Signal[];
+      const checked = await Promise.all(regimes.map(async (r) => ({ ...r, verified: await verify(r) })));
+      return text({ regimes: checked, refused: body.refused ?? [], payment });
+    } catch (e) {
+      return fail(e);
+    }
+  },
+);
+
+server.registerTool(
   "get_track_record",
   {
     description: "Free. Spread's public record from Hedera HCS: sales, outside buyers, and the hit rate of signals scored after their horizon.",
