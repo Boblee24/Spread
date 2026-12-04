@@ -111,6 +111,22 @@ Every sold signal is scored 15 minutes later: a **hit** means at least half of t
 
 Sales from teams Spread also buys from (a barter) are listed as `reciprocalSales`, apart from `outsideSales`, until Hedera confirms that cross-team buying counts as outside revenue.
 
+## Trader (Hedera, SaucerSwap)
+
+`packages/server/src/trader.ts` acts on Spread's own signals once an hour and logs every decision, including "do nothing", to the HCS decisions topic. `GET /trader` shows its rules, pending approvals and recent decisions.
+
+- **Policy:** trade only when the gap beats the round-trip fees by at least 10 bps and confidence is at least 0.3. Size grows with the edge.
+- **Guardrails:** a per-trade cap (5 HBAR), a daily cap (20 HBAR over 24 h), a one-hour cooldown, and human approval above 3 HBAR. A pending trade is approved with `POST /trader/approve/<id>` (token required); the guardrails run again, and the trade is dropped if a fresh signal no longer agrees or 30 minutes have passed.
+- **Execution:** SaucerSwap V1 router on Hedera testnet, through the Hedera SDK. The signals read mainnet prices, and testnet has no pools that track them, so the trader takes the SaucerSwap leg with HBAR/USDC standing in for the asset/USDC pool. Mainnet would use the real WETH/WBTC pools.
+- **State:** none of its own. Caps and cooldown are computed from the decisions topic, so it runs the same on Vercel or a laptop.
+- Try it: `npx tsx --env-file=../../.env src/scripts/trade.ts --dry` (add `--size 10` to watch the per-trade cap refuse it).
+- First swaps (manual tests of the swap path, logged on HCS as tests): [HBAR → USDC](https://hashscan.io/testnet/transaction/0.0.11695211-1796366028-096827622), [USDC → HBAR](https://hashscan.io/testnet/transaction/0.0.11695211-1796366049-213677839).
+- Edge case we hit: tokens sent to the account's long-zero address (`0x…b2746b`) fail with `INVALID_ALIAS_KEY` because the account has an EVM alias, so swaps pay out to the alias (`0xb33D…`). Contract payouts also need USDC associated explicitly.
+
+## Treasury (Uniswap)
+
+`packages/server/src/treasury.ts` keeps the agent key's Sepolia ETH (gas for ENS updates) between 0.004 and 0.008 ETH, swapping through the Uniswap Trading API when it drifts out of range (at most 0.005 ETH per swap). It only signs transactions aimed at the allowlisted Universal Router, and logs each decision, including holds, to the decisions topic. First swap: [0.004 ETH → 188.59 USDC](https://sepolia.etherscan.io/tx/0x1fbb61fdefc0602864e5ae2ea649e9e90e18b162c5103c0c74ad8f7b53e628df). Builder feedback: [FEEDBACK.md](FEEDBACK.md).
+
 ## Economic model
 
 | | Per paid call | Notes |
@@ -132,10 +148,10 @@ Sales from teams Spread also buys from (a barter) are listed as `reciprocalSales
 | [`0.0.11717273` signals](https://hashscan.io/testnet/topic/0.0.11717273) | Every signal sold (or given on a free trial), with its signature |
 | [`0.0.11717275` ledger](https://hashscan.io/testnet/topic/0.0.11717275) | Every revenue entry with payer and Hedera transaction id; payments from our own test wallets are marked `internal` |
 | [`0.0.11717274` outcomes](https://hashscan.io/testnet/topic/0.0.11717274) | 15 minutes after each sold signal: the gap then vs now, % closed, hit or miss |
-| [`0.0.11717276` decisions](https://hashscan.io/testnet/topic/0.0.11717276) | Trader reasoning and guardrail results (trader, next) |
+| [`0.0.11717276` decisions](https://hashscan.io/testnet/topic/0.0.11717276) | Trader and treasury decisions: reasoning, guardrail results, and transaction ids |
 
 Prices and payments are on testnet for the hackathon; the signal reads real mainnet prices.
 
 ## Status
 
-Work in progress during the hackathon. Live: paid endpoint, signing, HCS ledger, scorer, ERC-8004 identity, ENS name with self-updated stats, Uniswap treasury, MCP server. Next: trader, regime model, dashboard. See [PLAN.md](PLAN.md).
+Work in progress during the hackathon. Live: paid endpoint, signing, HCS ledger, scorer, ERC-8004 identity, ENS name with self-updated stats, Uniswap treasury, MCP server, trader with guardrails. Next: regime model, dashboard. See [PLAN.md](PLAN.md).
