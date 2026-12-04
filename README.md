@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo.svg">
+    <img src="brand/logo-light.svg" alt="Spread" width="320">
+  </picture>
+</p>
+
 # Spread
 
 An agent that sells signed cross-venue price signals to other agents over x402 on Hedera.
