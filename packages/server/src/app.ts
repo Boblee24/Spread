@@ -133,11 +133,11 @@ app.post("/score", async (c) => {
       syncEns({ price: `${Number(PRICE) / 1e8} HBAR`, hitRate: score.hitRate, scored: score.scored, sales: ledger.filter((m) => m.body.kind === "revenue").length }),
     )
     .catch((e) => ({ error: String((e as Error).message).slice(0, 200) }));
-  // The Sepolia treasury checks its gas balance on the same hourly beat (every decision goes to HCS).
-  const treasury =
-    "tx" in ens ? await rebalance().catch((e) => ({ error: String((e as Error).message).slice(0, 200) })) : { skipped: "runs with the hourly ENS update" };
-  // So does the trader: it acts on fresh signals inside its guardrails and logs the decision to HCS.
-  const trader = "tx" in ens ? await runTrader().catch((e) => ({ error: String((e as Error).message).slice(0, 200) })) : { skipped: "runs with the hourly ENS update" };
+  // On the same hourly beat, in parallel (Vercel allows 30 s): the Sepolia treasury checks its gas
+  // balance, and the trader acts on fresh signals inside its guardrails. Every decision goes to HCS.
+  const fail = (e: unknown) => ({ error: String((e as Error).message).slice(0, 200) });
+  const skipped = { skipped: "runs with the hourly ENS update" };
+  const [treasury, trader] = "tx" in ens ? await Promise.all([rebalance().catch(fail), runTrader().catch(fail)]) : [skipped, skipped];
   return c.json({ scored, ens, treasury, trader });
 });
 
