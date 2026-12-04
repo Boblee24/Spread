@@ -12,6 +12,7 @@ import { hitRate, scoreDue } from "./scorer.js";
 import { AGENT_ID, CHAIN_ID, IDENTITY_REGISTRY, REGISTRATION_PATH, registration } from "./erc8004.js";
 import { ENS_NAME } from "./ens.js";
 import { syncEns } from "./ens-sync.js";
+import { rebalance } from "./treasury.js";
 
 // The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
 
@@ -120,7 +121,10 @@ app.post("/score", async (c) => {
       syncEns({ price: `${Number(PRICE) / 1e8} HBAR`, hitRate: score.hitRate, scored: score.scored, sales: ledger.filter((m) => m.body.kind === "revenue").length }),
     )
     .catch((e) => ({ error: String((e as Error).message).slice(0, 200) }));
-  return c.json({ scored, ens });
+  // The Sepolia treasury checks its gas balance on the same hourly beat (every decision goes to HCS).
+  const treasury =
+    "tx" in ens ? await rebalance().catch((e) => ({ error: String((e as Error).message).slice(0, 200) })) : { skipped: "runs with the hourly ENS update" };
+  return c.json({ scored, ens, treasury });
 });
 
 app.use(paymentMiddlewareFromHTTPServer(httpServer));
