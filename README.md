@@ -13,7 +13,14 @@ Spread compares the same asset on two venues, **SaucerSwap** (Hedera) and **Unis
 
 Each signal is a tradable claim, not just a data point: it says whether the gap beats the round-trip pool fees (`tradeable`), and once its horizon passes it is scored hit or miss in public on HCS. Spread also runs its own Uniswap treasury swaps.
 
-Built at ETHGlobal Agentic Markets (Dec 2026), Building from Scratch track.
+## Why
+
+- **Problem.** Agents that trade, lend or hedge on Hedera need to know when a Hedera price has drifted from the deep markets, and how volatile things are, before they act. Each builds its own price plumbing, and none can prove its data was honest.
+- **What Spread does.** It sells that answer per call, with no account or API key: pay 0.01 HBAR, get a signed signal. Every signal is scored 15 minutes later, in public, on HCS, so its hit rate can't be edited after the fact.
+- **Why Hedera.** Cheap, fast payments make per-call pricing work. HCS gives an ordered, timestamped record anyone can read. Each paid call is 3 to 4 Hedera transactions ([network impact](docs/business.md#network-impact-on-hedera)).
+- **Proof.** Another team's agent bought from it, found a double charge on retries, and we fixed it the same hour ([validation](docs/validation.md)).
+
+Built at ETHGlobal Agentic Markets (Dec 2026), Building from Scratch track. Demo script: [docs/demo.md](docs/demo.md).
 
 ## Try it
 
