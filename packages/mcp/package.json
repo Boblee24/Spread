@@ -1,0 +1,22 @@
+{
+  "name": "@spread/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server for Spread: lets Claude, Cursor or any MCP client buy signed divergence signals over x402 on Hedera.",
+  "bin": {
+    "spread-mcp": "src/index.ts"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "smoke": "tsx --env-file=../../.env src/smoke.ts"
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.90.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@x402/core": "~2.33.0",
+    "@x402/hedera": "~2.33.0",
+    "viem": "^2.58.8",
+    "zod": "^4.6.7"
+  }
+}
