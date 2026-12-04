@@ -12,7 +12,8 @@ import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { hitRate, scoreDue } from "./scorer.js";
 import { brief } from "./rhizo.js";
-import { AGENT_ID, CHAIN_ID, IDENTITY_REGISTRY, REGISTRATION_PATH, registration } from "./erc8004.js";
+import { AGENT_ID, BASE_URL, CHAIN_ID, IDENTITY_REGISTRY, REGISTRATION_PATH, registration } from "./erc8004.js";
+import { SCHEMAS, ucpProfile } from "./ucp.js";
 import { ENS_NAME } from "./ens.js";
 import { syncEns } from "./ens-sync.js";
 import { rebalance } from "./treasury.js";
@@ -109,7 +110,7 @@ app.get("/", (c) =>
       "GET /signal/regime?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
       "GET /brief": `${Number(BRIEF_PRICE) / 1e8} HBAR (${NETWORK})`,
     },
-    free: ["GET /dashboard", "GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`],
+    free: ["GET /dashboard", "GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`, "GET /.well-known/ucp"],
     pairs,
     payTo: PAY_TO,
     signer: signerAddress,
@@ -122,6 +123,15 @@ app.get("/", (c) =>
 );
 
 app.get(REGISTRATION_PATH, (c) => c.json(registration(PAY_TO, PRICE)));
+
+// UCP business profile: what Spread sells and how it is paid, for agent platforms that read UCP.
+app.get("/.well-known/ucp", (c) =>
+  c.json(ucpProfile(BASE_URL, { network: NETWORK, payTo: PAY_TO, facilitator: FACILITATOR_URL, price: PRICE, briefPrice: BRIEF_PRICE })),
+);
+app.get("/schemas/:name{[a-z]+\.json}", (c) => {
+  const schema = SCHEMAS[c.req.param("name").replace(/\.json$/, "")];
+  return schema ? c.json(schema) : c.json({ error: "no such schema" }, 404);
+});
 
 app.get("/health", (c) => c.json({ ok: true }));
 
