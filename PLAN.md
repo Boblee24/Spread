@@ -118,7 +118,7 @@ A job that re-checks prices after each signal's horizon, posts the outcome to HC
 - **`/brief`:** an LLM explains the signal. The prompt is hardened so ENS text records or buyer input can't inject instructions.
 - **LLM source:** Rhizo (Reza's x402 LLM on Hedera testnet, $0.002 per call in testnet USDC `0.0.429274`).
   - **USDC problem (4 Dec):** Circle's faucet said "Tokens sent" twice, but nothing reached `0.0.11695211` (checked on the mirror node; auto-association is unlimited, so that isn't it). Others in `#partner-hedera` report the Circle Hedera faucet broken, with a 2-hour cooldown.
-  - Don't wait on it. Option: swap test HBAR for USDC on SaucerSwap testnet. Ask the user to retry Circle later if that fails.
+  - Don't wait on it. Checked SaucerSwap testnet: Circle's USDC (`0.0.429274`) has no HBAR pool, only one against a test token (tSTOCK), so a swap isn't a route. Next options: ask Reza whether Rhizo can also accept HBAR, or have the user retry Circle after the cooldown.
   - Don't take USDC from Reza: he declined, because Hedera checks wallet links for fake revenue.
 
 ### 9. Identity
