@@ -367,7 +367,7 @@ ${h2("UCP")}
     group: "Integrations",
     nav: "Limits",
     title: "Limits",
-    lede: "What Spread is, and what it isn't.",
+    lede: "What Spread is and isn't, how fast it is, and what else is out there.",
     body: `
 <ul>
  <li>Payments are on <b>Hedera testnet</b>. Prices are read from <b>mainnet</b> pools, so the numbers are real.</li>
@@ -375,6 +375,17 @@ ${h2("UCP")}
  <li>Spread's trader uses a stand-in HBAR/USDC pool on SaucerSwap testnet, because the real pairs don't exist there.</li>
  <li>Sales from teams Spread also buys from are labelled <b>swap</b> and kept out of outside revenue.</li>
 </ul>
+${h2("Latency")}
+<p>The first request (the 402 with the price) returns in about 0.7 s. A full paid call took about 12 s end to end in our test, counting client start-up, signing, settlement on Hedera and reading both pools. Most of that is payment settlement. Spread suits agents deciding whether a gap is worth acting on, not high-frequency trading.</p>
+${h2("Exchange fees")}
+<p><code>costBps</code> is the pool fees for buying on one venue and selling on the other: ETH 20 bps (SaucerSwap 0.15% + Uniswap 0.05%), BTC 45 bps (0.15% + 0.30%). <code>tradeable</code> is true only when the gap is bigger. Gas, bridging and slippage are not included.</p>
+${h2("Alternatives")}
+<table><thead><tr><th></th><th>What it gives you</th><th>How you pay</th></tr></thead><tbody>
+<tr><td>Swap aggregators (1inch, 0x, Paraswap)</td><td>the best route for a trade you've already decided on</td><td>per trade</td></tr>
+<tr><td>Oracles (Chainlink, Pyth, Supra)</td><td>one reference price per asset</td><td>integration</td></tr>
+<tr><td>Data vendors (Kaiko, Amberdata, CoinGecko API)</td><td>market data for people</td><td>subscription and API key</td></tr>
+<tr><td><b>Spread</b></td><td>the Hedera vs Ethereum gap, net of fees, signed, with a public hit rate</td><td>per call over x402, no account</td></tr>
+</tbody></table>
 <p>Found a problem? <a href="${REPO}/issues" rel="noopener">Open an issue</a>.</p>`,
   },
 ];

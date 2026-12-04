@@ -155,6 +155,21 @@ Sales from teams Spread also buys from (a barter) are listed as `reciprocalSales
 
 `packages/server/src/treasury.ts` keeps the agent key's Sepolia ETH (gas for ENS updates) between 0.004 and 0.008 ETH, swapping through the Uniswap Trading API when it drifts out of range (at most 0.005 ETH per swap). It only signs transactions aimed at the allowlisted Universal Router, and logs each decision, including holds, to the decisions topic. First swap: [0.004 ETH → 188.59 USDC](https://sepolia.etherscan.io/tx/0x1fbb61fdefc0602864e5ae2ea649e9e90e18b162c5103c0c74ad8f7b53e628df). Builder feedback: [FEEDBACK.md](FEEDBACK.md).
 
+## Speed, fees and alternatives
+
+**Latency.** The first request (the 402 with the price) returns in about 0.7 s. A full paid call took about 12 s end to end in our test (4 Dec), counting client start-up, signing, settlement on Hedera through the facilitator, and reading both pools. Most of that is payment settlement. Spread is meant for agents deciding whether a gap is worth acting on, not for high-frequency trading.
+
+**Exchange fees.** Every signal carries `costBps`, the pool fees for buying on one venue and selling on the other: ETH 20 bps (SaucerSwap 0.15% + Uniswap 0.05%), BTC 45 bps (0.15% + 0.30%). `tradeable` is true only when the gap is bigger than that. It leaves out gas, bridging and slippage.
+
+**Alternatives.**
+
+| | What it gives you | How you pay |
+|---|---|---|
+| Swap aggregators (1inch, 0x, Paraswap) | the best route for a trade you've already decided on | per trade |
+| Oracles (Chainlink, Pyth, Supra) | one reference price per asset | integration |
+| Data vendors (Kaiko, Amberdata, CoinGecko API) | market data for people | subscription and API key |
+| **Spread** | the Hedera vs Ethereum gap, net of fees, signed, with a public hit rate | per call over x402, no account |
+
 ## Economic model
 
 | | Per paid call | Notes |
