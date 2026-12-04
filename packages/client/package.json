@@ -4,11 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "buy": "tsx --env-file=../../.env src/buy.ts"
+    "buy": "tsx --env-file=../../.env src/buy.ts",
+    "retry": "tsx --env-file=../../.env src/retry.ts"
   },
   "dependencies": {
+    "@hiero-ledger/sdk": "2.90.1",
     "@x402/core": "~2.33.0",
     "@x402/hedera": "~2.33.0",
-    "@hiero-ledger/sdk": "2.90.1"
+    "viem": "^2.58.10"
   }
 }
