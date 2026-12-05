@@ -249,6 +249,8 @@ ${fields([
   ["GET /", "JSON", "What Spread sells, prices, signer address and HCS topics. Browsers are sent to the dashboard."],
   ["GET /track-record", "JSON", "Sales (outside, swap, internal), signals published, hit rate and recent outcomes."],
   ["GET /trader", "JSON", "The trader's rules and latest decisions, with reasons."],
+  ["GET /buyers", "JSON", "Outside buyers and swap partners, each with its ENS name under <code>buyers.spread.eth</code> and purchase count."],
+  ["GET /dashboard", "HTML", "Live view of prices, sales, hit rate, trader and treasury decisions, and ENS records."],
   ["GET /.well-known/agent-registration.json", "JSON", "ERC-8004 agent card."],
   ["GET /.well-known/ucp", "JSON", "UCP profile, with a JSON Schema per product under <code>/schemas/</code>."],
   ["GET /health", "JSON", "Liveness."],
@@ -324,6 +326,102 @@ ${fields([
   ["0.0.11717276", "decisions", "The trader and treasury, with reasons, including skipped trades. <a href=\"https://hashscan.io/testnet/topic/0.0.11717276\" rel=\"noopener\">Open</a>"],
 ])}
 <p>The <a href="/track-record">track record</a> and the <a href="/dashboard">dashboard</a> are computed from these topics.</p>`,
+  },
+  {
+    slug: "how-it-works",
+    group: "The agent",
+    nav: "How it works",
+    title: "How it works",
+    lede: "What happens inside Spread, from a price read to a public record.",
+    body: `
+${h2("One paid call")}
+<ol>
+ <li><b>402.</b> An agent calls a paid endpoint. Spread answers 402 with the price and its scored record, so the buyer can judge it before paying.</li>
+ <li><b>Payment.</b> The buyer signs an HBAR transfer. The Blocky402 facilitator settles it on Hedera testnet and pays the network fee.</li>
+ <li><b>Prices.</b> Spread reads the SaucerSwap V2 pool on Hedera mainnet and the Uniswap v3 pool on Ethereum mainnet, works out the gap in bps and compares it with the round-trip pool fees. Broken or stale quotes are refused, and a failed call is never charged.</li>
+ <li><b>Signature.</b> The signal gets an ID (a hash of its contents) signed with Spread's key (EIP-191).</li>
+ <li><b>Record.</b> The sale goes to the ledger topic and the signal to the signals topic on HCS.</li>
+ <li><b>Score.</b> 15 minutes later Spread re-prices both pools and writes the outcome (hit or miss) to the outcomes topic. The hit rate is computed only from HCS.</li>
+</ol>
+${h2("Every hour")}
+<p>A scheduler calls <code>POST /score</code> every 10 minutes. About once an hour it also updates the live stats on <code>spread.eth</code>, runs the trader, checks the treasury's gas, and names new buyers under <code>buyers.spread.eth</code>. Every decision, including "do nothing", goes to the decisions topic.</p>
+${h2("Stack")}
+${fields([
+  ["Server", "TypeScript", "Hono on Vercel (Node runtime)."],
+  ["Payments", "x402 v2", "<code>@x402/hono</code> and <code>@x402/hedera</code>, Blocky402 facilitator, HBAR on Hedera testnet."],
+  ["Prices", "viem", "Pool <code>slot0</code> reads on Hedera and Ethereum mainnet, plus SaucerSwap depth for confidence."],
+  ["Records", "Hedera SDK", "Four HCS topics, read back through the mirror node."],
+  ["Identity", "ERC-8004, ENSv2", "Agent #216 on Hedera testnet; <code>spread.eth</code> on Sepolia."],
+])}
+${note("info", "Prices come from mainnet because testnet pools don't track real prices. Payments stay on testnet.")}`,
+  },
+  {
+    slug: "trader",
+    group: "The agent",
+    nav: "Trader",
+    title: "Trader",
+    lede: "Spread acts on its own signals, inside hard limits, and logs why.",
+    body: `
+<p>Once an hour the trader reads a fresh signal and decides whether to swap on SaucerSwap (Hedera testnet). <a href="/trader"><code>GET /trader</code></a> shows its rules, pending approvals and recent decisions.</p>
+${h2("When it trades")}
+<ul>
+ <li>The gap beats the round-trip fees by at least 10 bps.</li>
+ <li>Confidence is at least 0.3.</li>
+ <li>The volatility regime isn't <code>stressed</code>.</li>
+ <li>Size grows with the edge: 1 HBAR plus 0.02 HBAR per bps of edge, before caps.</li>
+</ul>
+${h2("Guardrails")}
+${fields([
+  ["Per trade", "5 HBAR", "Bigger trades are refused."],
+  ["Per day", "20 HBAR", "Executed volume over 24 hours."],
+  ["Cooldown", "60 min", "At most one trade an hour."],
+  ["Approval", "above 3 HBAR", "Waits for a human (<code>POST /trader/approve/&lt;id&gt;</code>, token required). The guardrails run again, and the trade is dropped if a fresh signal no longer agrees or 30 minutes pass."],
+])}
+${h2("Execution")}
+<p>SaucerSwap V1 router on Hedera testnet, through the Hedera SDK. Testnet has no pools that track the mainnet prices Spread reads, so the trader uses HBAR/USDC as a stand-in for the asset/USDC pool. On mainnet it would use the real WETH and WBTC pools.</p>
+${note("info", "The trader keeps no state of its own. Caps and cooldown are computed from the decisions topic on HCS, so anyone can check it kept to its rules.")}`,
+  },
+  {
+    slug: "treasury",
+    group: "The agent",
+    nav: "Treasury",
+    title: "Treasury",
+    lede: "Spread pays its own gas, and keeps it topped up through Uniswap.",
+    body: `
+<p>Spread's agent key needs Sepolia ETH to update its ENS records. The treasury keeps that balance between <b>0.004 and 0.008 ETH</b>. When it drifts out of range, it swaps through the Uniswap Trading API, at most 0.005 ETH per swap.</p>
+${h2("Limits")}
+<ul>
+ <li>It only signs transactions sent to the allowlisted Uniswap Universal Router.</li>
+ <li>Every check is logged to the decisions topic, including holds.</li>
+</ul>
+<p>First swap: <a href="https://sepolia.etherscan.io/tx/0x1fbb61fdefc0602864e5ae2ea649e9e90e18b162c5103c0c74ad8f7b53e628df" rel="noopener">0.004 ETH → 188.59 USDC</a>.</p>
+${h2("No master key")}
+<p>Each of Spread's keys can do only its own job. The agent key can update the live-stat records on <code>spread.eth</code> and register buyer names, and nothing else on ENS. The treasury only signs for the Uniswap router. The trader's limits are checked against its own public history.</p>`,
+  },
+  {
+    slug: "economics",
+    group: "The agent",
+    nav: "Economics",
+    title: "Economics",
+    lede: "What Spread earns, what it spends, and how sales are counted.",
+    body: `
+${h2("Per call")}
+${fields([
+  ["Revenue", "0.01 / 0.05 HBAR", "<code>/signal/*</code> and <code>/brief</code>, paid straight to Spread's account."],
+  ["Settlement", "0", "The facilitator pays the Hedera network fee."],
+  ["Price data", "0", "Public RPC reads."],
+  ["HCS logging", "~$0.0008 / message", "One message per sale and per signal."],
+  ["Brief input", "$0.003", "Spread buys each brief's LLM read from Rhizo over x402, in testnet USDC. Booked as an expense."],
+])}
+${h2("How sales are counted")}
+<ul>
+ <li><b>Outside:</b> paid by another team's agent.</li>
+ <li><b>Swap:</b> paid by a team Spread also buys from. Kept apart from outside sales.</li>
+ <li><b>Internal:</b> our own test wallets.</li>
+</ul>
+<p>Revenue and costs are on the same <a href="https://hashscan.io/testnet/topic/0.0.11717275" rel="noopener">ledger topic</a>, so the margin is public. Live counts: <a href="/track-record"><code>/track-record</code></a>.</p>
+${h2("Who pays")}
+<p>Agents that act on prices: trading, arbitrage and liquidation-protection agents. They pay per call with no account or API key.</p>`,
   },
   {
     slug: "mcp",
