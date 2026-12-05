@@ -2,7 +2,7 @@ import { createPublicClient, http } from "viem";
 import { sepolia } from "viem/chains";
 import { readTopic, topics } from "./hcs.js";
 import { accountId, network } from "./hedera.js";
-import { hitRate } from "./scorer.js";
+import { countsToward, hitRate, type Outcome } from "./scorer.js";
 import { ENS_NAME, LIVE_KEYS } from "./ens.js";
 import { AGENT_ID } from "./erc8004.js";
 import { type Pair, roundTripFeeBps } from "./prices.js";
@@ -80,7 +80,6 @@ export async function dashboardData(own: Set<string>, reciprocal: Set<string>) {
   };
   const expenses = ledger.filter((m) => m.body.kind === "expense");
 
-  const scorable = (o: Record<string, unknown>) => Math.abs(Number(o.bpsAtSignal)) > roundTripFeeBps(o.pair as Pair);
   const trade = decisions.find((m) => m.body.kind === "trade" && !m.body.test);
   const treasury = decisions.find((m) => m.body.kind === "treasury");
 
@@ -91,7 +90,7 @@ export async function dashboardData(own: Set<string>, reciprocal: Set<string>) {
     outcomes: outcomes
       .filter((m) => m.body.kind === "outcome")
       .slice(0, 30)
-      .map((m) => ({ at: m.at, pair: m.body.pair, hit: Boolean(m.body.hit), closedPct: num(m.body.closedPct), counted: scorable(m.body) })),
+      .map((m) => ({ at: m.at, pair: m.body.pair, hit: Boolean(m.body.hit), closedPct: num(m.body.closedPct), counted: countsToward(m.body as unknown as Outcome), scorer: m.body.scorer === "v2" ? "v2" : "v1" })),
     revenue: { outside: split("outside"), internal: split("internal"), reciprocal: split("reciprocal") },
     expenses: {
       count: expenses.length,

@@ -196,6 +196,7 @@ ${fields([
   ["direction", "string", "<code>saucerswap-rich</code>, <code>saucerswap-cheap</code>, or <code>flat</code> under 5 bps."],
   ["costBps", "number", "Pool fees for a round trip across both venues."],
   ["tradeable", "boolean", "True only when the gap is bigger than <code>costBps</code>."],
+  ["execution", "object, optional", "Real round-trip quotes at $1k and $10k: <code>netEdgeBps</code> after price impact, pool fees and gas on both chains, <code>maxProfitableSizeUsd</code>, <code>quotedAt</code> and sources. Bridging is not included. Missing if the quotes failed."],
   ["saucerswapDepthUsd", "number | null", "Liquidity on the SaucerSwap side, which is the shallow one."],
   ["confidence", "0 – 1", "Falls as the SaucerSwap pool gets thin (full at $250k) and as the gap nears 20%, where a quote is more likely broken than real."],
   ["horizonMinutes", "number", "When Spread will score this signal: did the gap close by at least half?"],
@@ -470,7 +471,7 @@ ${h2("UCP")}
     body: `
 <ul>
  <li>Payments are on <b>Hedera testnet</b>. Prices are read from <b>mainnet</b> pools, so the numbers are real.</li>
- <li>A signal is a reading, not advice. <code>tradeable</code> only says the gap beats pool fees; it ignores gas, bridging and your own slippage.</li>
+ <li>A signal is a reading, not advice. <code>tradeable</code> only says the gap beats pool fees. <code>execution</code> adds price impact and gas from real quotes, but not bridging between chains.</li>
  <li>Spread's trader uses a stand-in HBAR/USDC pool on SaucerSwap testnet, because the real pairs don't exist there.</li>
  <li>Sales from teams Spread also buys from are labelled <b>swap</b> and kept out of outside revenue.</li>
 </ul>
@@ -478,6 +479,9 @@ ${h2("Latency")}
 <p>The first request (the 402 with the price) returns in about 0.7 s. A full paid call took about 12 s end to end in our test, counting client start-up, signing, settlement on Hedera and reading both pools. Most of that is payment settlement. Spread suits agents deciding whether a gap is worth acting on, not high-frequency trading.</p>
 ${h2("Exchange fees")}
 <p><code>costBps</code> is the pool fees for buying on one venue and selling on the other: ETH 20 bps (SaucerSwap 0.15% + Uniswap 0.05%), BTC 45 bps (0.15% + 0.30%). <code>tradeable</code> is true only when the gap is bigger. Gas, bridging and slippage are not included.</p>
+${h2("Net edge")}
+<p>Each sold signal also carries <code>execution</code>: what a round trip would actually return at $1k and $10k. The Uniswap leg is a Uniswap Trading API <code>/quote</code> on Ethereum mainnet (AMM pools only, with its gas in USD). The SaucerSwap leg is SaucerSwap's QuoterV2 (<code>0.0.3949424</code>) on Hedera mainnet, plus gas. <code>netEdgeBps</code> is what is left after price impact, pool fees and gas; bridging is not included. Fetching these quotes adds a few seconds to a paid call (capped at 9 s).</p>
+<p><b>Scorer v2.</b> Signals with <code>execution</code> are scored only if the $1k round trip was profitable (<code>netEdgeBps</code> &gt; 0). Their outcomes say <code>scorer: "v2"</code>. Older signals keep the original rule and are never rescored; <code>/track-record</code> shows both in <code>byScorer</code>.</p>
 ${h2("Alternatives")}
 <table><thead><tr><th></th><th>What it gives you</th><th>How you pay</th></tr></thead><tbody>
 <tr><td>Swap aggregators (1inch, 0x, Paraswap)</td><td>the best route for a trade you've already decided on</td><td>per trade</td></tr>

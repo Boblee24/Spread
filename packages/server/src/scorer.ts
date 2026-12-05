@@ -9,6 +9,15 @@ import { publish, readTopic } from "./hcs.js";
 // Only gaps bigger than the round-trip fees are scored: smaller ones can't be arbitraged away,
 // so the signal makes no claim that they will close (direction stays, tradeable is false).
 const scorable = (pair: Pair, bps: number) => Math.abs(bps) > roundTripFeeBps(pair);
+
+// Scorer v2 (from 5 Dec 2026): signals that carry `execution` quotes are scored only if a $1k round trip
+// was profitable after price impact, pool fees and gas on both chains (net edge > 0). Older signals keep
+// the v1 rule above and their published outcomes are never rescored; v2 outcomes say `scorer: "v2"`.
+type Execution = { sizes?: { sizeUsd: number; netEdgeBps: number }[] };
+const netEdgeAt1k = (e: Execution | undefined) => e?.sizes?.find((x) => x.sizeUsd === 1_000)?.netEdgeBps;
+const scorableV2 = (e: Execution) => (netEdgeAt1k(e) ?? 0) > 0;
+export const countsToward = (o: { pair: Pair; bpsAtSignal: number; scorer?: string }) =>
+  o.scorer === "v2" || (pairs.includes(o.pair) && scorable(o.pair, o.bpsAtSignal));
 const HIT_CLOSED_PCT = 50; // a hit = at least half of the gap closed (or it flipped)
 const MAX_PER_RUN = 10;
 
@@ -22,6 +31,8 @@ export type Outcome = {
   closedPct: number;
   hit: boolean;
   horizonMinutes: number;
+  scorer?: "v2"; // absent = v1
+  netEdgeBpsAtSignal?: number; // v2 only: net edge of a $1k round trip when the signal was made
 };
 
 export async function scoreDue(now = Date.now()): Promise<Outcome[]> {
@@ -30,12 +41,13 @@ export async function scoreDue(now = Date.now()): Promise<Outcome[]> {
   const seen = new Set<string>();
 
   const due = signals
-    .map((m) => m.body as Record<string, unknown> & { id: string; pair: Pair; divergenceBps: number; createdAt: string })
+    .map((m) => m.body as Record<string, unknown> & { id: string; pair: Pair; divergenceBps: number; createdAt: string; execution?: Execution })
     .filter((s) => {
       if (!s.id || scored.has(s.id) || seen.has(s.id)) return false;
       seen.add(s.id);
       const horizon = Number(s.horizonMinutes ?? HORIZON_MIN) * 60_000;
-      return pairs.includes(s.pair) && scorable(s.pair, s.divergenceBps) && now - Date.parse(s.createdAt) >= horizon;
+      const eligible = s.execution ? scorableV2(s.execution) : scorable(s.pair, s.divergenceBps);
+      return pairs.includes(s.pair) && eligible && now - Date.parse(s.createdAt) >= horizon;
     })
     .slice(0, MAX_PER_RUN);
   if (!due.length) return [];
@@ -66,6 +78,7 @@ export async function scoreDue(now = Date.now()): Promise<Outcome[]> {
       closedPct: flipped ? 100 : closedPct,
       hit: flipped || closedPct >= HIT_CLOSED_PCT,
       horizonMinutes: Number(s.horizonMinutes ?? HORIZON_MIN),
+      ...(s.execution ? { scorer: "v2" as const, netEdgeBpsAtSignal: netEdgeAt1k(s.execution) } : {}),
     };
     await publish("outcomes", outcome);
     results.push(outcome);
@@ -76,14 +89,19 @@ export async function scoreDue(now = Date.now()): Promise<Outcome[]> {
 export async function hitRate() {
   const all = (await readTopic("outcomes", 100)).map((m) => m.body as unknown as Outcome).filter((o) => o.kind === "outcome");
   // Outcomes scored before the fee rule stay on HCS but don't count toward the hit rate.
-  const outcomes = all.filter((o) => pairs.includes(o.pair) && scorable(o.pair, o.bpsAtSignal));
+  const outcomes = all.filter(countsToward);
   const hits = outcomes.filter((o) => o.hit).length;
+  const by = (v2: boolean) => {
+    const os = outcomes.filter((o) => (o.scorer === "v2") === v2);
+    return { scored: os.length, hits: os.filter((o) => o.hit).length };
+  };
   return {
     scored: outcomes.length,
     excludedBelowCost: all.length - outcomes.length,
     hits,
     hitRate: outcomes.length ? Math.round((hits / outcomes.length) * 1000) / 10 : null,
     avgClosedPct: outcomes.length ? Math.round((outcomes.reduce((a, o) => a + o.closedPct, 0) / outcomes.length) * 10) / 10 : null,
+    byScorer: { v1: by(false), v2: by(true) },
     recent: outcomes.slice(0, 10),
   };
 }
