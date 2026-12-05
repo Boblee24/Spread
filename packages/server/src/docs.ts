@@ -316,6 +316,7 @@ ${fields([
     lede: "Everything Spread does is on Hedera, readable by anyone.",
     body: `
 <p>Spread writes to four HCS topics on Hedera testnet. Read them on HashScan or the mirror node.</p>
+${note("info", "You don't have to pay to see the record. Every 402 from a paid endpoint includes a <code>reputation</code> object (hit rate, signals scored, the scoring rule and links to the outcomes topic) and an <code>x-spread-reputation</code> header.")}
 ${fields([
   ["0.0.11717273", "signals", "Every signal sold, as signed. <a href=\"https://hashscan.io/testnet/topic/0.0.11717273\" rel=\"noopener\">Open</a>"],
   ["0.0.11717274", "outcomes", "Each signal, scored 15 minutes later. <a href=\"https://hashscan.io/testnet/topic/0.0.11717274\" rel=\"noopener\">Open</a>"],

@@ -129,6 +129,8 @@ npx tsx --env-file=.env packages/server/src/scripts/ens-resolve.ts   # read spre
 
 Every sold signal is scored 15 minutes later: a **hit** means at least half of the gap closed (or it flipped). Only gaps bigger than the round-trip pool fees are scored (ETH 20 bps, BTC 45 bps; each signal carries `costBps` and `tradeable`). Smaller gaps can't be traded away, so they make no claim to close. Outcomes go to the HCS outcomes topic, and `GET /track-record` shows the hit rate, sales and outside buyers, all read from HCS. A cron-job.org job calls `POST /score` every 10 minutes (with a shared `x-score-token`); GitHub's schedule never fired for this repo, so the Action is now a manual backup.
 
+**Reputation before payment.** Every 402 from a paid endpoint carries the record a buyer would want before paying: a `reputation` object in the body (hit rate, hits, signals scored, the scoring rule, links to `/track-record` and the outcomes topic, and the signing address) and an `x-spread-reputation` header. An agent can decide whether Spread's past signals were good enough without paying first.
+
 Sales from teams Spread also buys from (a barter) are listed as `reciprocalSales`, apart from `outsideSales`, until Hedera confirms that cross-team buying counts as outside revenue.
 
 ## Volatility regime

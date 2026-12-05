@@ -278,6 +278,36 @@ app.use(async (c, next) => {
   c.header("x-spread-replay", "already paid");
   return c.json(body);
 });
+// Reputation before payment: every 402 carries Spread's scored record, so a buyer can judge past
+// signals before paying for a new one. Every number links back to HCS. Cached for 5 minutes.
+let repCache: { at: number; rep: Record<string, unknown> } | undefined;
+async function reputation() {
+  if (repCache && Date.now() - repCache.at < 5 * 60_000) return repCache.rep;
+  const s = await hitRate();
+  const rep = {
+    hitRate: s.hitRate,
+    hits: s.hits,
+    scored: s.scored,
+    rule: "15 minutes after each tradeable signal, Spread re-prices both pools; a hit means at least half the gap closed",
+    record: `${BASE_URL}/track-record`,
+    outcomes: hashscan(`topic/${topics.outcomes}`),
+    signer: signerAddress,
+  };
+  repCache = { at: Date.now(), rep };
+  return rep;
+}
+app.use(async (c, next) => {
+  await next();
+  if (c.res.status !== 402) return;
+  const rep = await reputation().catch(() => null);
+  if (!rep) return;
+  const body = await c.res.clone().json().catch(() => ({}));
+  const headers = new Headers(c.res.headers);
+  headers.delete("content-length");
+  headers.set("content-type", "application/json");
+  headers.set("x-spread-reputation", `hit rate ${rep.hitRate ?? "n/a"}% (${rep.hits}/${rep.scored} scored); ${rep.record}`);
+  c.res = new Response(JSON.stringify({ ...body, reputation: rep }), { status: 402, headers });
+});
 app.use(paymentMiddlewareFromHTTPServer(httpServer));
 
 app.get("/signal/divergence", async (c) => {
