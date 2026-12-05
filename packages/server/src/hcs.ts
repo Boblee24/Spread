@@ -34,11 +34,38 @@ export async function readTopic(topic: Topic, limit = 100): Promise<TopicMessage
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`mirror node ${res.status}`);
-  const { messages = [] } = (await res.json()) as { messages?: Array<{ sequence_number: number; consensus_timestamp: string; message: string }> };
+  type Raw = {
+    sequence_number: number;
+    consensus_timestamp: string;
+    message: string;
+    chunk_info?: { initial_transaction_id?: unknown; number: number; total: number } | null;
+  };
+  const { messages = [] } = (await res.json()) as { messages?: Raw[] };
+  // Messages over 1 KB arrive in chunks (signals with execution quotes do). Rejoin them; a message whose
+  // chunks straddle the page edge is skipped, like any other unreadable one.
+  const parts = new Map<string, Raw[]>();
+  for (const m of messages) {
+    if (!m.chunk_info || m.chunk_info.total <= 1) continue;
+    const key = JSON.stringify(m.chunk_info.initial_transaction_id);
+    parts.set(key, [...(parts.get(key) ?? []), m]);
+  }
   return messages.flatMap((m) => {
     try {
+      let text: string;
+      if (m.chunk_info && m.chunk_info.total > 1) {
+        const all = parts.get(JSON.stringify(m.chunk_info.initial_transaction_id)) ?? [];
+        // Emit once, at the last chunk (the newest, so desc order holds).
+        if (m.chunk_info.number !== m.chunk_info.total || all.length !== m.chunk_info.total) return [];
+        text = all
+          .sort((x, y) => x.chunk_info!.number - y.chunk_info!.number)
+          .map((x) => Buffer.from(x.message, "base64").toString("binary"))
+          .join("");
+        text = Buffer.from(text, "binary").toString("utf8");
+      } else {
+        text = Buffer.from(m.message, "base64").toString();
+      }
       const at = new Date(Number(m.consensus_timestamp.split(".")[0]) * 1000).toISOString();
-      return [{ seq: m.sequence_number, at, body: JSON.parse(Buffer.from(m.message, "base64").toString()) }];
+      return [{ seq: m.sequence_number, at, body: JSON.parse(text) }];
     } catch {
       return [];
     }
