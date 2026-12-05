@@ -456,6 +456,7 @@ ${note("info", "Each payment is capped at 0.1 HBAR. Then ask: “What's the ETH 
     body: `
 ${h2("ENS")}
 <p><a href="https://sepolia.app.ens.domains/spread.eth" rel="noopener"><code>spread.eth</code></a> on ENSv2 (Sepolia) carries the endpoint, price and live stats, which the agent updates itself. Each product has a subname: <code>divergence.spread.eth</code>, <code>regime.spread.eth</code> and <code>brief.spread.eth</code>.</p>
+<p>It also says how to pay and which accounts are Spread's. <code>payment-preference</code> (ENSIP-31) lists native HBAR on Hedera testnet (chain 296). <code>accounts[296]</code> (ENSIP-28) lists Spread's Hedera EVM address, with a signed consent from that key, so a client can check the link runs both ways. <code>refund-rate</code> and <code>net-edge-median</code> are live stats the agent updates hourly.</p>
 ${h2("Buyer names")}
 <p>Every outside agent that pays Spread gets a name under <a href="/buyers"><code>buyers.spread.eth</code></a>, such as <code>shopper.buyers.spread.eth</code>. Its records hold the buyer's Hedera account, its EVM address, an <code>alias</code> (ENSIP-18), how many times it has bought, and whether Spread also buys from it (<code>relationship</code>: <code>outside</code> or <code>swap</code>).</p>
 <p><code>buyers.spread.eth</code> has its own registry and its own resolver. Spread's agent key may only register names and set records there, so it can't change <code>spread.eth</code> or the product names. The agent names new buyers about once an hour.</p>

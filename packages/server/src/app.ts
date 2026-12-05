@@ -193,9 +193,16 @@ app.post("/score", async (c) => {
     error: String((e as Error).message).slice(0, 200),
   }));
   // Then refresh spread.eth's live stats (at most hourly; failures don't block scoring).
-  const ens = await Promise.all([hitRate(), readTopic("ledger", 100)])
-    .then(([score, ledger]) =>
-      syncEns({ price: `${Number(PRICE) / 1e8} HBAR`, hitRate: score.hitRate, scored: score.scored, sales: ledger.filter((m) => m.body.kind === "revenue").length }),
+  const ens = await Promise.all([hitRate(), readTopic("ledger", 100), readTopic("signals", 100)])
+    .then(([score, ledger, signals]) =>
+      syncEns({
+        price: `${Number(PRICE) / 1e8} HBAR`,
+        hitRate: score.hitRate,
+        scored: score.scored,
+        sales: ledger.filter((m) => m.body.kind === "revenue").length,
+        refundRate: refundRate(ledger),
+        netEdgeMedian: netEdgeMedian(signals),
+      }),
     )
     .catch((e) => ({ error: String((e as Error).message).slice(0, 200) }));
   // On the same hourly beat, in parallel (Vercel allows 30 s): the Sepolia treasury checks its gas
@@ -207,6 +214,31 @@ app.post("/score", async (c) => {
   const buyers = "tx" in ens ? await readTopic("ledger", 100).then((l) => syncBuyers(outsideBuyers(l))).catch(fail) : skipped;
   return c.json({ scored, refunds, ens, treasury, trader, buyers });
 });
+
+// For spread.eth: refunds as a share of outside signal sales since refunds were switched on.
+function refundRate(ledger: Awaited<ReturnType<typeof readTopic>>): string {
+  if (!refundsOn) return "off";
+  const since = Date.parse(process.env.REFUNDS_SINCE!);
+  const partners = swapPartners(ledger);
+  const sales = ledger.filter(
+    (m) => m.body.kind === "revenue" && m.body.product === "signal/divergence" && !m.body.internal && !m.body.reciprocal &&
+      !OWN_ACCOUNTS.has(String(m.body.from)) && !partners.has(String(m.body.from)) && Date.parse(m.at) >= since,
+  ).length;
+  const refunds = ledger.filter((m) => m.body.kind === "expense" && m.body.product === "refund").length;
+  return sales ? `${Math.round((refunds / sales) * 1000) / 10}% (${refunds} of ${sales} outside signal sales)` : `0% (no outside signal sales yet)`;
+}
+
+// For spread.eth: median net edge of a $1k round trip across recent signals that carry execution quotes.
+function netEdgeMedian(signals: Awaited<ReturnType<typeof readTopic>>): string | undefined {
+  const xs = signals
+    .map((m) => (m.body.execution as { sizes?: { sizeUsd: number; netEdgeBps: number }[] } | undefined)?.sizes?.find((x) => x.sizeUsd === 1_000)?.netEdgeBps)
+    .filter((x): x is number => typeof x === "number")
+    .sort((a, b) => a - b);
+  if (!xs.length) return undefined;
+  const mid = xs.length / 2;
+  const median = xs.length % 2 ? xs[Math.floor(mid)] : (xs[mid - 1] + xs[mid]) / 2;
+  return `${Math.round(median * 10) / 10} bps at $1k (${xs.length} signals)`;
+}
 
 // Outside agents that have paid Spread, each named under buyers.spread.eth (Sepolia).
 const outsideBuyers = (ledger: Awaited<ReturnType<typeof readTopic>>) => {

@@ -26,6 +26,9 @@ export const REGISTRY_ROLE = {
 
 // Text records the agent key may update itself (granted per key in scripts/ens-records.ts).
 export const LIVE_KEYS = ["price", "hit-rate", "signals-scored", "sales", "updated-at"];
+// Added 5 Dec (scripts/ens-trust.ts grants these): share of outside signal sales refunded, and the median
+// $1k net edge across recent signals.
+export const TRUST_KEYS = ["refund-rate", "net-edge-median"];
 
 // PermissionedResolverLib roles. Admin bits (<< 128) let the holder grant that role to others.
 export const ROLE = {
