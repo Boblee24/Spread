@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { PAIRS, type Pair, roundTripFeeBps, saucerswapQuote, uniswapQuote } from "./prices.js";
+import { PAIRS, type Pair, roundTripFeeBps, saucerswapQuote, uniswapPool, uniswapQuote } from "./prices.js";
 import { pHit, type PHit } from "./calibration.js";
 import { netEdgeWithin, type NetEdge } from "./netedge.js";
 import { signId, signerAddress } from "./signer.js";
@@ -22,6 +22,8 @@ export type Signal = {
   confidence: number; // 0..1
   horizonMinutes: number;
   createdAt: string;
+  // The two pools read for this signal (since 5 Dec): SaucerSwap V2 on Hedera mainnet, Uniswap v3 on Ethereum mainnet.
+  pools?: { saucerswap: string; uniswap: string };
   // Executable net edge at real sizes (see netedge.ts). Present on signals since scorer v2; omitted if the quotes failed.
   execution?: NetEdge;
   // Calibrated chance this signal scores a hit, fit on Spread's own scored outcomes (see calibration.ts).
@@ -53,6 +55,7 @@ export async function computeSignal(pair: Pair, opts: { sign?: boolean; executio
     confidence: Math.round((1 - Math.abs(bps) / MAX_SANE_BPS) * Math.min(1, (ss.depthUsd ?? 0) / 250_000) * 100) / 100,
     horizonMinutes: HORIZON_MIN,
     createdAt: new Date(now).toISOString(),
+    pools: { saucerswap: PAIRS[pair].saucerPool, uniswap: uniswapPool(pair) },
     ...((opts.execution ?? opts.sign !== false) ? await extras(pair, bps, ss.depthUsd ?? null) : {}),
   };
   const id = `0x${createHash("sha256").update(JSON.stringify(body)).digest("hex")}` as const;

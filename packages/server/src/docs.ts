@@ -200,6 +200,7 @@ ${fields([
   ["saucerswapDepthUsd", "number | null", "Liquidity on the SaucerSwap side, which is the shallow one."],
   ["confidence", "0 – 1", "Falls as the SaucerSwap pool gets thin (full at $250k) and as the gap nears 20%, where a quote is more likely broken than real."],
   ["pHit", "object, optional", "Calibrated chance this signal scores a hit: a small logistic regression on gap-over-fees and SaucerSwap depth, refit every 10 minutes from Spread's own scored outcomes. <code>n</code> says how many outcomes it was fit on; with few, it stays near the base rate."],
+  ["pools", "object", "The two pools read for this signal: SaucerSwap V2 on Hedera mainnet and Uniswap v3 on Ethereum mainnet. Both are read fresh on every request."],
   ["horizonMinutes", "number", "When Spread will score this signal: did the gap close by at least half?"],
   ["id · signer · signature", "hex", "Proof the signal came from Spread. See <a href=\"/docs/verify\">Verify a signal</a>."],
 ])}
