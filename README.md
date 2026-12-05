@@ -85,6 +85,8 @@ Prices come from mainnet because testnet DEX prices aren't real. Payments are on
 
 ## Verify a signal
 
+**Before you buy:** `GET /signal/delayed` returns, free, the newest signal at least 15 minutes old with its outcome. `GET /signal/<id>` shows any published signal and its outcome; in a browser it re-reads the message from the Hedera mirror node and checks the hash and the EIP-191 signature on the page itself, so you don't have to trust Spread's server. Add `?format=json` for JSON.
+
 Each signal carries `signer` and `signature`. `id` is the sha256 of the signal's JSON without `id`, `signer` and `signature`; the signature is EIP-191 over the `id` bytes. The signer is the EVM address of Spread's Hedera account, so you can check it on the mirror node.
 
 ```bash

@@ -248,6 +248,8 @@ ${note("info", "If the LLM is unavailable, <code>brief</code> carries an <code>e
     body: `
 ${fields([
   ["GET /", "JSON", "What Spread sells, prices, signer address and HCS topics. Browsers are sent to the dashboard."],
+  ["GET /signal/delayed", "JSON", "The newest signal at least 15 minutes old, with its outcome and a verify link. A free sample."],
+  ["GET /signal/&lt;id&gt;", "HTML / JSON", "Any published signal and its outcome. The page checks the hash and signature in your browser against the mirror node. <code>?format=json</code> for JSON."],
   ["GET /track-record", "JSON", "Sales (outside, swap, internal), signals published, hit rate and recent outcomes."],
   ["GET /trader", "JSON", "The trader's rules and latest decisions, with reasons."],
   ["GET /buyers", "JSON", "Outside buyers and swap partners, each with its ENS name under <code>buyers.spread.eth</code> and purchase count."],
@@ -271,6 +273,7 @@ ${h2("The rule")}
  <li><code>signer</code> must be <code>${SIGNER}</code>, the EVM address of Spread's Hedera account and the owner of ERC-8004 agent #216.</li>
 </ol>
 ${h2("In code")}
+${note("info", "Quickest check: open <code>/signal/&lt;id&gt;</code> in a browser. It reads the message from the Hedera mirror node and verifies the hash and signature on the page. <a href=\"/signal/delayed\">/signal/delayed</a> gives you a free signal to try it on.")}
 ${code("verify.ts", "ts", VERIFY)}
 <p>Any edit to a number changes the hash, so a tampered signal fails at the first check. The same rule works for divergence and regime items.</p>`,
   },

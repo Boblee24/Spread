@@ -10,7 +10,7 @@ export const topics: Record<"signals" | "outcomes" | "ledger" | "decisions", str
   : TESTNET_TOPICS;
 export type Topic = keyof typeof topics;
 
-const MIRROR = network === "mainnet" ? "https://mainnet.mirrornode.hedera.com" : "https://testnet.mirrornode.hedera.com";
+export const MIRROR = network === "mainnet" ? "https://mainnet.mirrornode.hedera.com" : "https://testnet.mirrornode.hedera.com";
 
 let client: ReturnType<typeof hederaClient> | undefined;
 
@@ -27,10 +27,11 @@ export async function publish(topic: Topic, body: object): Promise<string | unde
   }
 }
 
-export type TopicMessage = { seq: number; at: string; body: Record<string, unknown> };
+export type TopicMessage = { seq: number; at: string; body: Record<string, unknown>; seqs?: number[] }; // seqs: every chunk, if chunked
 
-export async function readTopic(topic: Topic, limit = 100): Promise<TopicMessage[]> {
-  const res = await fetch(`${MIRROR}/api/v1/topics/${topics[topic]}/messages?limit=${limit}&order=desc`, {
+export async function readTopic(topic: Topic, limit = 100, beforeSeq?: number): Promise<TopicMessage[]> {
+  const before = beforeSeq ? `&sequencenumber=lt:${beforeSeq}` : "";
+  const res = await fetch(`${MIRROR}/api/v1/topics/${topics[topic]}/messages?limit=${limit}&order=desc${before}`, {
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`mirror node ${res.status}`);
@@ -52,10 +53,12 @@ export async function readTopic(topic: Topic, limit = 100): Promise<TopicMessage
   return messages.flatMap((m) => {
     try {
       let text: string;
+      let seqs: number[] | undefined;
       if (m.chunk_info && m.chunk_info.total > 1) {
         const all = parts.get(JSON.stringify(m.chunk_info.initial_transaction_id)) ?? [];
         // Emit once, at the last chunk (the newest, so desc order holds).
         if (m.chunk_info.number !== m.chunk_info.total || all.length !== m.chunk_info.total) return [];
+        seqs = all.map((x) => x.sequence_number).sort((x, y) => x - y);
         text = all
           .sort((x, y) => x.chunk_info!.number - y.chunk_info!.number)
           .map((x) => Buffer.from(x.message, "base64").toString("binary"))
@@ -65,11 +68,24 @@ export async function readTopic(topic: Topic, limit = 100): Promise<TopicMessage
         text = Buffer.from(m.message, "base64").toString();
       }
       const at = new Date(Number(m.consensus_timestamp.split(".")[0]) * 1000).toISOString();
-      return [{ seq: m.sequence_number, at, body: JSON.parse(text) }];
+      return [{ seq: m.sequence_number, at, body: JSON.parse(text), ...(seqs ? { seqs } : {}) }];
     } catch {
       return [];
     }
   });
+}
+
+// Walks back through a topic, newest first, until `pred` matches or `pages` pages (100 each) are read.
+export async function findInTopic(topic: Topic, pred: (m: TopicMessage) => boolean, pages = 5): Promise<TopicMessage | undefined> {
+  let before: number | undefined;
+  for (let i = 0; i < pages; i++) {
+    const page = await readTopic(topic, 100, before);
+    const hit = page.find(pred);
+    if (hit) return hit;
+    if (page.length === 0) return undefined;
+    before = Math.min(...page.flatMap((m) => m.seqs ?? [m.seq]));
+  }
+  return undefined;
 }
 
 export const hashCode = (code: string) => createHash("sha256").update(`spread-trial:${code}`).digest("hex").slice(0, 16);

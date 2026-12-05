@@ -16,6 +16,9 @@ const scorable = (pair: Pair, bps: number) => Math.abs(bps) > roundTripFeeBps(pa
 type Execution = { sizes?: { sizeUsd: number; netEdgeBps: number }[] };
 const netEdgeAt1k = (e: Execution | undefined) => e?.sizes?.find((x) => x.sizeUsd === 1_000)?.netEdgeBps;
 const scorableV2 = (e: Execution) => (netEdgeAt1k(e) ?? 0) > 0;
+// Would the scorer score this signal once its horizon passes? (v2 rule if it carries execution, else v1.)
+export const eligibleForScoring = (s: { pair: Pair; divergenceBps: number; execution?: Execution }) =>
+  pairs.includes(s.pair) && (s.execution ? scorableV2(s.execution) : scorable(s.pair, s.divergenceBps));
 export const countsToward = (o: { pair: Pair; bpsAtSignal: number; scorer?: string }) =>
   o.scorer === "v2" || (pairs.includes(o.pair) && scorable(o.pair, o.bpsAtSignal));
 const HIT_CLOSED_PCT = 50; // a hit = at least half of the gap closed (or it flipped)

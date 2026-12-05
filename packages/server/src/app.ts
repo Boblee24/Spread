@@ -12,6 +12,7 @@ import { regime } from "./regime.js";
 import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { hitRate, scoreDue } from "./scorer.js";
+import { delayedSignal, isSignalId, lookupSignal, signalPage } from "./signal-page.js";
 import { brief } from "./rhizo.js";
 import { AGENT_ID, BASE_URL, CHAIN_ID, IDENTITY_REGISTRY, REGISTRATION_PATH, registration } from "./erc8004.js";
 import { SCHEMAS, ucpProfile } from "./ucp.js";
@@ -131,7 +132,7 @@ app.get("/", (c) =>
       "GET /brief": `${Number(BRIEF_PRICE) / 1e8} HBAR (${NETWORK})`,
     },
     docs: `${BASE_URL}/docs`,
-    free: ["GET /dashboard", "GET /docs", "GET /buyers", "GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`, "GET /.well-known/ucp"],
+    free: ["GET /signal/delayed", "GET /signal/:id", "GET /dashboard", "GET /docs", "GET /buyers", "GET /track-record", "GET /trader", "GET /health", "POST /score", `GET ${REGISTRATION_PATH}`, "GET /.well-known/ucp"],
     pairs,
     payTo: PAY_TO,
     signer: signerAddress,
@@ -350,6 +351,22 @@ app.get("/signal/regime", async (c) => {
     regimes,
     refused: results.flatMap((r, i) => (r.status === "rejected" ? [{ pair: list[i], reason: String(r.reason?.message ?? r.reason) }] : [])),
   }));
+});
+
+// Free: the newest signal at least 15 minutes old, with its outcome. Must sit above /signal/:id.
+app.get("/signal/delayed", async (c) => {
+  const d = await delayedSignal();
+  return d ? c.json(d) : c.json({ error: "no signal old enough yet" }, 404);
+});
+
+// Free: look up any published signal by id. HTML for browsers, JSON with ?format=json or Accept: application/json.
+app.get("/signal/:id", async (c) => {
+  const id = c.req.param("id").toLowerCase();
+  if (!isSignalId(id)) return c.json({ error: "id must be 0x followed by 64 hex characters" }, 400);
+  const data = await lookupSignal(id);
+  const wantsJson = c.req.query("format") === "json" || !(c.req.header("accept") ?? "").includes("text/html");
+  if (wantsJson) return data ? c.json(data) : c.json({ error: "signal not found" }, 404);
+  return c.html(signalPage(id, data), data ? 200 : 404);
 });
 
 // Short refs for the payment, the Idempotency-Key and the payment-identifier id behind this request
