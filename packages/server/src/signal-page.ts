@@ -11,7 +11,7 @@ import type { Pair } from "./prices.js";
 // The page re-fetches the raw message from the mirror node in the browser and checks the hash and the
 // EIP-191 signature there, so it doesn't rely on trusting this server.
 
-const WRAPPER_KEYS = new Set(["v", "kind", "trial", "pay", "idem", "pid"]);
+const WRAPPER_KEYS = new Set(["v", "kind", "trial", "pay", "idem", "pid", "tx"]);
 export const isSignalId = (id: string) => /^0x[0-9a-f]{64}$/.test(id);
 
 type Body = Record<string, unknown> & { id: string; pair: Pair; divergenceBps?: number; createdAt?: string; horizonMinutes?: number; product?: string };

@@ -12,6 +12,7 @@ import { regime } from "./regime.js";
 import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { hitRate, scoreDue } from "./scorer.js";
+import { paymentTx, refundMisses, refundsOn } from "./refunds.js";
 import { delayedSignal, isSignalId, lookupSignal, signalPage } from "./signal-page.js";
 import { brief } from "./rhizo.js";
 import { AGENT_ID, BASE_URL, CHAIN_ID, IDENTITY_REGISTRY, REGISTRATION_PATH, registration } from "./erc8004.js";
@@ -187,6 +188,10 @@ app.post("/score", async (c) => {
   const token = process.env.SCORE_TOKEN;
   if (token && c.req.header("x-score-token") !== token) return c.json({ error: "unauthorized" }, 401);
   const scored = await scoreDue();
+  // Refunds for misses (off unless REFUNDS_SINCE is set). Never for internal or swap-partner payments.
+  const refunds = await refundMisses((from, ledger) => !OWN_ACCOUNTS.has(from) && !swapPartners(ledger).has(from)).catch((e) => ({
+    error: String((e as Error).message).slice(0, 200),
+  }));
   // Then refresh spread.eth's live stats (at most hourly; failures don't block scoring).
   const ens = await Promise.all([hitRate(), readTopic("ledger", 100)])
     .then(([score, ledger]) =>
@@ -200,7 +205,7 @@ app.post("/score", async (c) => {
   const [treasury, trader] = "tx" in ens ? await Promise.all([rebalance().catch(fail), runTrader().catch(fail)]) : [skipped, skipped];
   // Then name new buyers under buyers.spread.eth (after the other Sepolia jobs, so nonces don't clash).
   const buyers = "tx" in ens ? await readTopic("ledger", 100).then((l) => syncBuyers(outsideBuyers(l))).catch(fail) : skipped;
-  return c.json({ scored, ens, treasury, trader, buyers });
+  return c.json({ scored, refunds, ens, treasury, trader, buyers });
 });
 
 // Outside agents that have paid Spread, each named under buyers.spread.eth (Sepolia).
@@ -296,6 +301,7 @@ async function reputation() {
     scored: s.scored,
     byScorer: s.byScorer,
     rule: "15 minutes after each tradeable signal, Spread re-prices both pools; a hit means at least half the gap closed. Scorer v2 signals count only if a $1k round trip was profitable after impact, fees and gas",
+    ...(refundsOn ? { refund: "0.01 HBAR back to outside buyers if a scored divergence signal misses (once per payment, daily cap)" } : {}),
     record: `${BASE_URL}/track-record`,
     outcomes: hashscan(`topic/${topics.outcomes}`),
     signer: signerAddress,
@@ -325,7 +331,7 @@ app.get("/signal/divergence", async (c) => {
   const code = c.req.header("x-spread-trial");
   const trial = code && TRIAL_CODES.has(code) ? hashCode(code) : undefined;
   await Promise.all(
-    results.flatMap((r) => (r.status === "fulfilled" ? [publish("signals", { kind: trial ? "trial" : "sold", ...(trial ? { trial } : {}), ...paid(c), ...r.value })] : [])),
+    results.flatMap((r) => (r.status === "fulfilled" ? [publish("signals", { kind: trial ? "trial" : "sold", ...(trial ? { trial } : {}), ...paid(c), ...payTx(c), ...r.value })] : [])),
   );
   return c.json(remember(c, {
     signals: results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
@@ -368,6 +374,12 @@ app.get("/signal/:id", async (c) => {
   if (wantsJson) return data ? c.json(data) : c.json({ error: "signal not found" }, 404);
   return c.html(signalPage(id, data), data ? 200 : 404);
 });
+
+// The payer's Hedera transaction id, so a refund can find who paid for a signal (see refunds.ts).
+function payTx(c: Context): { tx?: string } {
+  const tx = paymentTx(c.req.header("payment-signature") ?? c.req.header("x-payment"));
+  return tx ? { tx } : {};
+}
 
 // Short refs for the payment, the Idempotency-Key and the payment-identifier id behind this request
 // (see the replay middleware). Keys are scoped to the path and query, so one key can't buy two products.

@@ -135,6 +135,10 @@ Every sold signal is scored 15 minutes later: a **hit** means at least half of t
 
 Sales from teams Spread also buys from (a barter) are listed as `reciprocalSales`, apart from `outsideSales`, until Hedera confirms that cross-team buying counts as outside revenue.
 
+### Refunds (built, off until switched on)
+
+When a scored divergence signal misses, Spread can pay the buyer back (0.01 HBAR) from its own account and log it as a `refund` expense on the ledger topic. Rules: only real outside payments, never our test wallets or swap partners; once per payment, even if it bought both pairs; at most `REFUND_DAILY_CAP` (default 10) a day. Each sold signal records the payer's Hedera transaction id (`tx`), which is how a miss is traced back to who paid. Refunds stay off until `REFUNDS_SINCE` is set, and only signals sold after that time qualify. When on, every 402's `reputation` says so.
+
 ## Volatility regime
 
 `GET /signal/regime` (0.01 HBAR, signed like the divergence signal) says whether a market is **calm**, **normal** or **stressed**. It reads 25 points from the Uniswap v3 pool's own price oracle (`observe()`), turns them into 24 five-minute TWAPs over the last 2 hours, and annualises the spread of their log returns. No data vendor: the pool is the source.
