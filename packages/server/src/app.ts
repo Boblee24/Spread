@@ -46,7 +46,12 @@ const TRIAL_CODES = new Set((process.env.TRIAL_CODES || "").split(",").map((s) =
 const RECIPROCAL_ACCOUNTS = new Set((process.env.RECIPROCAL_ACCOUNTS || "").split(",").map((s) => s.trim()).filter(Boolean));
 // Plus every account Spread itself paid in a purchase marked reciprocal on the ledger (scripts/buy-from.ts).
 const swapPartners = (ledger: { body: Record<string, unknown> }[]) =>
-  new Set([...RECIPROCAL_ACCOUNTS, ...ledger.filter((m) => m.body.kind === "expense" && m.body.reciprocal).map((m) => String(m.body.to))]);
+  new Set([
+    ...RECIPROCAL_ACCOUNTS,
+    ...ledger.filter((m) => m.body.kind === "expense" && m.body.reciprocal).map((m) => String(m.body.to)),
+    // A swap partner that pays from a different account than it sells from (scripts/link-partner.ts).
+    ...ledger.filter((m) => m.body.kind === "partner").map((m) => String(m.body.account)),
+  ]);
 
 async function trialAlreadyUsed(code: string): Promise<boolean> {
   const h = hashCode(code);
