@@ -192,7 +192,9 @@ When a scored divergence signal misses, Spread can pay the buyer back (0.01 HBAR
 | **Revenue** | 0.01 HBAR (`/signal/*`), 0.05 HBAR (`/brief`) | Paid by the buyer's agent over x402, straight to Spread's account |
 | Settlement fees | 0 | Blocky402's fee payer (`0.0.7162784`) covers the Hedera network fee |
 | Price data | 0 | On-chain pool reads through public Hedera and Ethereum RPCs |
-| HCS logging | ~0.0008 USD per message | Planned: one message per sale and per signal (ledger and signals topics) |
+| HCS logging | ~0.0008 USD per message | Live: one message per sale and per signal, plus outcomes and decisions (signals with net-edge quotes are 2 chunks) |
+| Execution quotes | 0 | Uniswap Trading API and SaucerSwap's quoter via a free-tier Hedera RPC (Validation Cloud) |
+| Refunds | 0.01 HBAR per missed signal | Outside buyers only, once per payment, at most 5 a day; each one is an `expense` on the ledger |
 | Paid inputs (`/brief` only) | $0.003 in testnet USDC ($0.002 before 4 Dec, 18:00 UTC) | Spread pays [Rhizo](https://api.rhizo.reza.dev), another team's x402 LLM on Hedera, for each brief's plain-English read, from its own account; booked as an `expense` in the HCS ledger. First one: [`0.0.9185802-1796373565-359874176`](https://hashscan.io/testnet/transaction/0.0.9185802-1796373565-359874176) |
 
 **`/brief`:** fresh signed signals for every pair plus a two-sentence read written by an LLM. Spread buys that read per call from Rhizo, so the agent pays for its own inference on-chain instead of hiding an API bill. Margin: 0.05 HBAR in, $0.003 out. The prompt carries only Spread's own numbers (no buyer input), so a buyer can't steer the model.
@@ -211,6 +213,15 @@ When a scored divergence signal misses, Spread can pay the buyer back (0.01 HBAR
 | [`0.0.11717276` decisions](https://hashscan.io/testnet/topic/0.0.11717276) | Trader and treasury decisions: reasoning, guardrail results, and transaction ids |
 
 Prices and payments are on testnet for the hackathon; the signal reads real mainnet prices.
+
+## Prize mapping
+
+| Prize | Where to look |
+|---|---|
+| Hedera: Most Profitable Agent | x402 sales and every cost (Rhizo inference, refunds) on the HCS ledger; outside, swap and internal revenue labelled apart at [`/track-record`](https://spread-agent.vercel.app/track-record) |
+| Hedera: Smartest DeFi Agent | signals with executable net edge, a public hit rate scored on HCS, refunds when wrong, and a trader with guardrails ([Trader](#trader-hedera-saucerswap)) |
+| ENS | `spread.eth` on ENSv2: agent-written live stats, ENSIP-25/26 agent records, ENSIP-31 payment preference, ENSIP-28 owned account, product subnames, and buyer names under `buyers.spread.eth` |
+| Uniswap | Uniswap Trading API `/quote` prices the Ethereum leg of every signal's net edge; the treasury swaps through the Trading API ([Treasury](#treasury-uniswap)) |
 
 ## Status
 
