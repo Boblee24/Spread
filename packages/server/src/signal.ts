@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { PAIRS, type Pair, roundTripFeeBps, saucerswapQuote, uniswapQuote } from "./prices.js";
+import { pHit, type PHit } from "./calibration.js";
 import { netEdgeWithin, type NetEdge } from "./netedge.js";
 import { signId, signerAddress } from "./signer.js";
 
@@ -23,6 +24,8 @@ export type Signal = {
   createdAt: string;
   // Executable net edge at real sizes (see netedge.ts). Present on signals since scorer v2; omitted if the quotes failed.
   execution?: NetEdge;
+  // Calibrated chance this signal scores a hit, fit on Spread's own scored outcomes (see calibration.ts).
+  pHit?: PHit;
   signer: string; // EVM address of the Spread account
   signature: string; // EIP-191 signature over the id (sha256 of the body JSON)
 };
@@ -50,15 +53,15 @@ export async function computeSignal(pair: Pair, opts: { sign?: boolean; executio
     confidence: Math.round((1 - Math.abs(bps) / MAX_SANE_BPS) * Math.min(1, (ss.depthUsd ?? 0) / 250_000) * 100) / 100,
     horizonMinutes: HORIZON_MIN,
     createdAt: new Date(now).toISOString(),
-    ...((opts.execution ?? opts.sign !== false) ? await execution(pair, bps) : {}),
+    ...((opts.execution ?? opts.sign !== false) ? await extras(pair, bps, ss.depthUsd ?? null) : {}),
   };
   const id = `0x${createHash("sha256").update(JSON.stringify(body)).digest("hex")}` as const;
   return { id, ...body, signer: signerAddress, signature: opts.sign === false ? "" : await signId(id) };
 }
 
-async function execution(pair: Pair, bps: number): Promise<{ execution?: NetEdge }> {
-  const e = await netEdgeWithin(pair, bps, EXECUTION_TIMEOUT_MS);
-  return e ? { execution: e } : {};
+async function extras(pair: Pair, bps: number, depthUsd: number | null): Promise<{ execution?: NetEdge; pHit?: PHit }> {
+  const [e, p] = await Promise.all([netEdgeWithin(pair, bps, EXECUTION_TIMEOUT_MS), pHit(pair, bps, roundTripFeeBps(pair), depthUsd).catch(() => undefined)]);
+  return { ...(e ? { execution: e } : {}), ...(p ? { pHit: p } : {}) };
 }
 
 export const pairs = Object.keys(PAIRS) as Pair[];
