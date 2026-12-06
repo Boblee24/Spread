@@ -24,7 +24,7 @@ function view(m: TopicMessage) {
 async function outcomeFor(s: Body, now = Date.now()) {
   const o = await findInTopic("outcomes", (m) => m.body.kind === "outcome" && m.body.id === s.id, 3);
   if (o) return { status: "scored" as const, outcome: o.body, outcomeAt: o.at };
-  if (s.product === "regime" || s.divergenceBps === undefined) return { status: "not scored" as const, reason: "regime readings are not scored" };
+  if (s.product === "regime" || s.divergenceBps === undefined) return { status: "not scored" as const, reason: s.product === "hbar-oracle" ? "HBAR/USD oracle signals are not scored yet" : "regime readings are not scored" };
   if (!eligibleForScoring(s as Parameters<typeof eligibleForScoring>[0]))
     return { status: "not scored" as const, reason: s.execution ? "a $1k round trip was not profitable after costs (scorer v2)" : "gap was below round-trip fees (scorer v1)" };
   const due = Date.parse(String(s.createdAt)) + Number(s.horizonMinutes ?? HORIZON_MIN) * 60_000;
@@ -62,7 +62,7 @@ export function signalPage(id: string, data: Awaited<ReturnType<typeof lookupSig
   const signalCard = s
     ? [
         row("pair", esc(s.pair)),
-        s.divergenceBps !== undefined ? row("gap", `${esc(s.divergenceBps)} bps · ${esc(s.direction)}`) : row("product", esc(s.product ?? "regime")),
+        s.divergenceBps !== undefined ? row("gap", `${esc(s.divergenceBps)} bps · ${esc(s.direction)}`) : s.gapBps !== undefined ? row("gap vs oracle", `${esc(s.gapBps)} bps · ${esc(s.direction)}`) : row("product", esc(s.product ?? "regime")),
         s.costBps !== undefined ? row("pool fees", `${esc(s.costBps)} bps`) : "",
         ...(ex?.sizes ?? []).map((x) => row(`net edge $${x.sizeUsd.toLocaleString("en-US")}`, `<span class="${x.netEdgeBps > 0 ? "up" : "dn"}">${esc(x.netEdgeBps)} bps</span>`)),
         row("created", esc(s.createdAt)),
