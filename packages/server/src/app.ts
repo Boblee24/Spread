@@ -26,6 +26,7 @@ import { approve, RULES, runTrader } from "./trader.js";
 import { DASHBOARD_HTML, dashboardData } from "./dashboard.js";
 import { docsPage } from "./docs.js";
 import { BRAND } from "./brand.js";
+import { notFound } from "./notfound.js";
 
 // The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
 
@@ -137,6 +138,7 @@ const httpServer = new x402HTTPResourceServer(resourceServer, routes).onProtecte
 });
 
 export const app = new Hono();
+app.notFound(notFound);
 
 // People who open the bare URL in a browser get the dashboard; agents and curl still get the JSON index.
 app.get("/", (c, next) => ((c.req.header("accept") ?? "").includes("text/html") ? c.redirect("/dashboard") : next()));
