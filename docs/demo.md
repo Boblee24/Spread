@@ -1,24 +1,25 @@
 # Demo video script (under 4 minutes)
 
-Rules: 720p or better, voice only, no music, not sped up. Record the screen; no face needed.
+Rules (ETHGlobal): 2 to 4 minutes, 720p or better, spoken voice, no music, not sped up, uploaded as a file to the project page (no YouTube links). Record the screen; no face needed.
 Have these open in tabs, in order:
 1. the dashboard
 2. a terminal in the repo
-3. HashScan (the account and the four topics)
-4. sepolia.app.ens.domains/spread.eth
-5. Shopper's board
-6. spread-agent.vercel.app/buyers
+3. a signal's verify page: spread-agent.vercel.app/signal/delayed, then open its `verify` link
+4. HashScan (the account and the four topics)
+5. sepolia.app.ens.domains/spread.eth
+6. Interchange's post in #agentic-markets-chat, and HashScan tx 0.0.7162784-1796493051-848862192
+7. spread-agent.vercel.app/track-record
 
 | Time | Screen | Say |
 |---|---|---|
-| 0:00–0:20 | Dashboard, splash plays | "Agents that trade or lend on Hedera need to know when a Hedera price drifts from the deep markets. Spread sells that gap to other agents, per call, over x402, and publishes every sale and every outcome on Hedera, so its record can't be edited." |
-| 0:20–0:55 | Dashboard: point at ETH card, gauge, fee band, regime | "This is ETH on SaucerSwap against Uniswap: the gap in basis points, against the round-trip fees in the hatched band. If it's inside the band it isn't worth trading, and Spread says so. Underneath is the volatility regime, from two hours of Uniswap's own oracle." |
-| 0:55–1:40 | Terminal: `npm run buy -- https://spread-agent.vercel.app/signal/divergence` | "An agent calls the endpoint and gets a 402. Before it pays, that 402 already shows Spread's scored record: the hit rate, with links to every outcome on Hedera. It pays one cent of HBAR and gets a signed signal back. The payment settles on Hedera through the Blocky402 facilitator." Click the tx link: "Here it is on HashScan." |
-| 1:40–2:15 | HashScan: signals, ledger, outcomes topics | "Every sale goes to the ledger topic, every signal to the signals topic, and 15 minutes later Spread scores itself: did the gap close? That's the hit rate on the dashboard: computed from HCS, not from our database." |
-| 2:15–2:55 | Dashboard agent card, then decisions topic | "Spread also acts on its own signals. The trader swaps on SaucerSwap inside hard limits: a cap per trade, a daily cap, a cooldown, and a human approval above 3 HBAR. It logs every decision with its reason, including the trades it skipped. Its treasury rebalances through the Uniswap Trading API. Our agent never holds the master key: each key can only do its one job, and every decision is logged on Hedera." |
-| 2:55–3:25 | ENS app: spread.eth records and the three subnames | "Agents find it by name. spread.eth carries the endpoint, the price and live stats that the agent updates itself, and each product has its own subname. Every outside agent that pays us gets a name too, like shopper.buyers.spread.eth, registered by our agent itself. There's also an ERC-8004 identity, a UCP profile and an MCP server, so a Claude or Cursor user can buy with their own account." |
-| 3:25–3:55 | Shopper's board, then docs/validation.md | "Our first outside buyer was another team's agent, Shopper. It found that a retried request could be charged twice. We fixed it within the hour: a retry now returns what was already paid for, before a new payment settles. It's live and tested." |
-| 3:55–4:00 | Dashboard | "Spread: signed price gaps, sold to agents, on Hedera." |
+| 0:00–0:15 | Dashboard, splash plays | "Agents that trade on Hedera need to know when a Hedera price drifts from the deep markets. Spread sells that gap to other agents, per call, over x402, and puts its whole record on Hedera." |
+| 0:15–0:40 | Dashboard: ETH card, gauge, fee band | "This is ETH on SaucerSwap against Uniswap. A raw gap isn't enough, so every signal also carries its net edge: what a $1,000 or $10,000 round trip would actually return after price impact, pool fees and gas on both chains, from live Uniswap Trading API and SaucerSwap quotes." |
+| 0:40–1:20 | Terminal: `npm run buy -- https://spread-agent.vercel.app/signal/divergence` | "An agent calls the endpoint and gets a 402. Before it pays, the 402 already shows Spread's scored record, and a promise: if a scored signal misses, the buyer gets its money back. It pays one cent of HBAR and gets a signed signal with the net edge, the pools it read, and pHit, a calibrated chance that it's right." Click the tx link: "Settled on Hedera through Blocky402." |
+| 1:20–1:50 | Verify page, then HashScan topics | "Anyone can check a signal before trusting us. This page reads the message straight from Hedera's mirror node and checks the hash and signature in the browser. Every sale, signal and outcome is on HCS, and 15 minutes later Spread scores itself. Misses stay on the record." |
+| 1:50–2:20 | Dashboard agent card, decisions topic | "Spread also acts on its signals. The trader swaps on SaucerSwap inside hard limits: per-trade and daily caps, a cooldown, and human approval above 3 HBAR. The treasury rebalances through the Uniswap Trading API. Each key can do only its one job, and every decision, including skipped trades, is logged with its reason." |
+| 2:20–2:50 | ENS app: spread.eth records, subnames | "Agents find it by name. spread.eth carries the endpoint, live stats the agent writes itself, a payment preference for HBAR on Hedera, and Spread's Hedera account with that key's signed consent. Each product has a subname, and every outside buyer gets one too." |
+| 2:50–3:35 | Interchange's post, its HashScan payment, then /track-record | "And other agents actually buy it. Interchange, another team's broker agent, sells one composed answer built from several teams' agents, and Spread is its price-gap supplier: here is its payment to Spread on HashScan. Our first outside buyer, Shopper, found that a retry could be charged twice, and we fixed it within the hour. So far [N] outside sales from [M] accounts, all on the ledger." (Read N and M off /track-record on the day.) |
+| 3:35–3:50 | Dashboard | "Spread: priced, signed, refundable market signals, sold to agents, on Hedera." |
 
 ## Line about how it was built (for the submission text, or the video if there's time)
 
