@@ -9,6 +9,7 @@ import type { Pair } from "./prices.js";
 import { createHash } from "node:crypto";
 import { signerAddress, signId } from "./signer.js";
 import { regime } from "./regime.js";
+import { hbarOracleSignal } from "./oracle.js";
 import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { hitRate, scoreDue } from "./scorer.js";
@@ -102,6 +103,14 @@ const routes = {
     tags: ["volatility", "regime", "signal", "defi", "hedera"],
     extensions: RETRY_SAFE,
   },
+  "GET /signal/hbar": {
+    accepts: { scheme: "exact", network: NETWORK, payTo: PAY_TO, price: { asset: "0.0.0", amount: PRICE } },
+    description: "Signed HBAR/USD gap between SaucerSwap's USDC/HBAR pool and Chainlink's HBAR/USD oracle, both on Hedera mainnet, in bps. Not scored yet.",
+    mimeType: "application/json",
+    serviceName: "Spread",
+    tags: ["price", "oracle", "signal", "defi", "hedera"],
+    extensions: RETRY_SAFE,
+  },
   "GET /brief": {
     accepts: { scheme: "exact", network: NETWORK, payTo: PAY_TO, price: { asset: "0.0.0", amount: BRIEF_PRICE } },
     description: "Fresh signed signals for every pair plus a two-sentence plain-English read, written by an LLM Spread buys per call from Rhizo over x402.",
@@ -130,6 +139,7 @@ app.get("/", (c) =>
     paid: {
       "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
       "GET /signal/regime?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
+      "GET /signal/hbar": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
       "GET /brief": `${Number(BRIEF_PRICE) / 1e8} HBAR (${NETWORK})`,
     },
     docs: `${BASE_URL}/docs`,
@@ -300,7 +310,7 @@ app.get("/dashboard/data", async (c) => c.json(await dashboardData(OWN_ACCOUNTS,
 // before the payment middleware, so the fresh payment is never settled. Requests are recognised by
 // a hash of the payment header or of the key (with the path and query), kept in memory and on each
 // signal's HCS record so a different server instance can find them too.
-const REPLAYABLE = new Set(["/signal/divergence", "/signal/regime"]);
+const REPLAYABLE = new Set(["/signal/divergence", "/signal/regime", "/signal/hbar"]);
 const replays = new Map<string, object>();
 const payRef = (h: string) => createHash("sha256").update(h).digest("hex").slice(0, 16);
 app.use(async (c, next) => {
@@ -389,6 +399,17 @@ app.get("/signal/regime", async (c) => {
     regimes,
     refused: results.flatMap((r, i) => (r.status === "rejected" ? [{ pair: list[i], reason: String(r.reason?.message ?? r.reason) }] : [])),
   }));
+});
+
+// HBAR/USD: SaucerSwap pool vs Chainlink oracle on Hedera (oracle.ts). Same signing; not scored.
+app.get("/signal/hbar", async (c) => {
+  try {
+    const s = await hbarOracleSignal();
+    await publish("signals", { kind: "sold", product: "hbar-oracle", ...paid(c), ...s });
+    return c.json(remember(c, { signals: [s], refused: [] }));
+  } catch (e) {
+    return c.json(remember(c, { signals: [], refused: [{ pair: "HBAR/USD", reason: String((e as Error).message ?? e) }] }));
+  }
 });
 
 // Free: the newest signal at least 15 minutes old, with its outcome. Must sit above /signal/:id.

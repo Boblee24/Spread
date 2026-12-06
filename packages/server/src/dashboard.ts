@@ -112,7 +112,7 @@ export async function dashboardData(own: Set<string>, reciprocal: Set<string>) {
     pending: decisions
       .filter((m) => m.body.status === "needs-approval" && !decisions.some((o) => o.body.approvalId === m.body.approvalId && o.body.status !== "needs-approval"))
       .map((m) => ({ at: m.at, ...pick(m.body, ["approvalId", "pair", "side", "sizeHbar", "edgeBps"]) })),
-    feed: signals.slice(0, 14).map((m) => ({ at: m.at, ...pick(m.body, ["kind", "product", "pair", "divergenceBps", "costBps", "tradeable", "regime", "annualVolPct"]) })),
+    feed: signals.slice(0, 14).map((m) => ({ at: m.at, ...pick(m.body, ["kind", "product", "pair", "divergenceBps", "costBps", "tradeable", "regime", "annualVolPct", "gapBps"]) })),
     sales: revenue.slice(0, 6).map((m) => ({ at: m.at, from: m.body.from, tag: tagOf(m), product: m.body.product, tx: m.body.tx })),
     ens,
   };
@@ -350,7 +350,8 @@ function agent(d){
 
 function feed(d){
  const items=d.feed.map((s)=>{let v;
-  if(s.product==="regime")v='<span class="reg" style="--c:'+(REG[s.regime]||"var(--faint)")+'">'+esc(s.regime)+"</span> "+fmt(s.annualVolPct,0)+"% vol";
+  if(s.product==="hbar-oracle")v='<span class="'+(s.gapBps>0?"pos":"neg")+'">'+(s.gapBps>0?"+":"")+fmt(s.gapBps,1)+' bps</span> <span style="color:var(--faint)">vs oracle</span>';
+  else if(s.product==="regime")v='<span class="reg" style="--c:'+(REG[s.regime]||"var(--faint)")+'">'+esc(s.regime)+"</span> "+fmt(s.annualVolPct,0)+"% vol";
   else v='<span class="'+(s.divergenceBps>0?"pos":"neg")+'">'+(s.divergenceBps>0?"+":"")+fmt(s.divergenceBps,1)+" bps</span>"+(s.costBps!=null?' <span style="color:var(--faint)">/ '+s.costBps+"</span>":"");
   return '<div class="fi"><span class="t">'+ago(s.at)+'</span><span class="p">'+esc(s.pair)+"</span><span>"+v+'</span><span class="x">'+esc(s.kind==="trial"?"trial":s.product||"divergence")+"</span></div>"}).join("");
  return '<div class="k"><span>Signals sold'+tip("The most recent paid calls, newest first. Open the topic to check each one on HashScan.")+'</span><a target="_blank" rel="noopener" href="'+hs("topic/"+d.agent.topics.signals)+'">topic ↗</a></div>'+

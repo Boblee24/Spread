@@ -229,6 +229,24 @@ ${fields([
 ${note("info", "Spread's own trader skips every trade while the regime is <code>stressed</code>.")}`,
   },
   {
+    slug: "hbar",
+    group: "Endpoints",
+    nav: "HBAR/USD",
+    title: "HBAR/USD",
+    lede: "Is SaucerSwap's HBAR price off from the oracle?",
+    body: `
+${endpoint("/signal/hbar", "0.01 HBAR")}
+<p>HBAR has no deep pool on Ethereum, so this signal compares SaucerSwap's USDC/HBAR pool (0.0.3964804) with Chainlink's HBAR/USD feed. Both are read on Hedera mainnet. It's signed the same way as the divergence signal and logged to the signals topic.</p>
+${h2("Fields")}
+${fields([
+  ["saucerswap · oracle", "number", "USD per HBAR from the pool's <code>slot0</code> and from Chainlink's <code>latestRoundData</code>."],
+  ["gapBps", "number", "(saucerswap − oracle) / oracle, in basis points."],
+  ["oracleUpdatedAt", "string", "When Chainlink last updated. The feed moves on a 0.5% change or every 24 hours."],
+  ["beyondOracleBand", "boolean", "True if the gap is bigger than the feed's 0.5% update threshold. Smaller gaps can be oracle lag."],
+])}
+${note("info", "New on 6 Dec and not scored yet, so it isn't part of the track record.")}`,
+  },
+  {
     slug: "brief",
     group: "Endpoints",
     nav: "Brief",

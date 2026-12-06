@@ -144,6 +144,10 @@ Sales from teams Spread also buys from (a barter) are listed as `reciprocalSales
 
 When a scored divergence signal misses, Spread can pay the buyer back (0.01 HBAR) from its own account and log it as a `refund` expense on the ledger topic. Rules: only real outside payments, never our test wallets or swap partners; once per payment, even if it bought both pairs; at most `REFUND_DAILY_CAP` (default 10) a day. Each sold signal records the payer's Hedera transaction id (`tx`), which is how a miss is traced back to who paid. Refunds stay off until `REFUNDS_SINCE` is set, and only signals sold after that time qualify. When on, every 402's `reputation` says so.
 
+## HBAR/USD vs oracle
+
+`GET /signal/hbar` (0.01 HBAR, signed the same way) compares SaucerSwap's USDC/HBAR pool (0.0.3964804) with Chainlink's HBAR/USD feed, both read on Hedera mainnet. HBAR has no deep pool on Ethereum, so the second leg is an oracle, not a DEX. A buyer asked for it on 6 Dec. The feed only updates on a 0.5% move or every 24 hours, so `beyondOracleBand` flags gaps bigger than that. Not scored yet, so it isn't in the track record.
+
 ## Volatility regime
 
 `GET /signal/regime` (0.01 HBAR, signed like the divergence signal) says whether a market is **calm**, **normal** or **stressed**. It reads 25 points from the Uniswap v3 pool's own price oracle (`observe()`), turns them into 24 five-minute TWAPs over the last 2 hours, and annualises the spread of their log returns. No data vendor: the pool is the source.
