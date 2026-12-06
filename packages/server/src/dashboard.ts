@@ -186,7 +186,8 @@ body.ready #splash{opacity:0;visibility:hidden}
 @keyframes inBot{from{transform:translate(120px,14px);opacity:0}to{transform:translate(28px,0);opacity:1}}
 @keyframes write{to{stroke-dashoffset:0}}@keyframes cut{from{transform:scaleX(0)}}
 .dekq{width:15px;height:15px;font:italic 600 10px var(--serif);margin-left:2px}
-.nav{margin-left:auto;display:flex;gap:14px;align-items:center;color:var(--mute);flex-wrap:wrap;justify-content:flex-end}
+.nav{margin-left:auto;display:flex;gap:24px;align-items:center;color:var(--mute);flex-wrap:wrap;justify-content:flex-end;font:500 13px var(--serif);letter-spacing:0}
+.nav .gh{border:0;display:inline-flex;color:var(--mute)}.nav .gh:hover{color:var(--bone)}
 .live{display:inline-flex;align-items:center;gap:6px;color:var(--bone)}
 .live:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 0 rgba(95,212,160,.6);animation:pulse 2s infinite}
 @keyframes pulse{70%{box-shadow:0 0 0 7px rgba(95,212,160,0)}100%{box-shadow:0 0 0 0 rgba(95,212,160,0)}}
@@ -263,7 +264,7 @@ button{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;b
 @media (max-width:1100px){.app{height:auto}.grid{grid-template-columns:1fr 1fr;grid-template-rows:auto}}
 @media (max-width:700px){
  .app{padding:12px 14px;height:auto}.grid{grid-template-columns:minmax(0,1fr)}.k{flex-wrap:wrap}
- .mast{flex-wrap:wrap}.nav{margin-left:0;justify-content:flex-start;gap:10px}.dek{display:none}
+ .mast{flex-wrap:wrap}.nav{margin-left:0;justify-content:flex-start;gap:16px}.dek{display:none}
  .card{min-height:0} .note,.split2{margin-top:10px} .big{font-size:52px}.rate{font-size:60px}.feed{max-height:260px}
  .foot code{display:block;overflow-x:auto;white-space:nowrap;max-width:100%}.foot .sp{margin-left:0}
 }
@@ -383,7 +384,7 @@ async function load(){
   '<a target="_blank" rel="noopener" href="https://sepolia.app.ens.domains/'+esc(d.agent.ens)+'">'+esc(d.agent.ens)+"</a>"+
   '<a target="_blank" href="/.well-known/agent-registration.json">ERC-8004 #'+d.agent.erc8004+"</a>"+
   '<a href="/docs">docs</a>'+
-  '<a target="_blank" rel="noopener" href="https://github.com/Boblee24/Spread">GitHub</a>';
+  '<a class="gh" target="_blank" rel="noopener" href="https://github.com/Boblee24/Spread" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>';
  $("m0").innerHTML=market(d.markets[0]);$("m1").innerHTML=market(d.markets[1]);
  $("rec").innerHTML=record(d);$("rev").innerHTML=revenue(d);$("agent").innerHTML=agent(d);$("feedc").innerHTML=feed(d);
  $("topics").innerHTML="hedera "+esc(d.agent.network)+" · ens "+(d.ens["updated-at"]?"updated "+ago(d.ens["updated-at"])+" ago":"–");
