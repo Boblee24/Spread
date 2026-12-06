@@ -185,11 +185,12 @@ body.ready #splash{opacity:0;visibility:hidden}
 @keyframes inTop{from{transform:translate(-120px,-14px);opacity:0}to{transform:translate(-28px,0);opacity:1}}
 @keyframes inBot{from{transform:translate(120px,14px);opacity:0}to{transform:translate(28px,0);opacity:1}}
 @keyframes write{to{stroke-dashoffset:0}}@keyframes cut{from{transform:scaleX(0)}}
-.dek{color:var(--mute);max-width:430px;font-size:11px}
+.dekq{width:15px;height:15px;font:italic 600 10px var(--serif);margin-left:2px}
 .nav{margin-left:auto;display:flex;gap:14px;align-items:center;color:var(--mute);flex-wrap:wrap;justify-content:flex-end}
 .live{display:inline-flex;align-items:center;gap:6px;color:var(--bone)}
 .live:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 0 rgba(95,212,160,.6);animation:pulse 2s infinite}
 @keyframes pulse{70%{box-shadow:0 0 0 7px rgba(95,212,160,0)}100%{box-shadow:0 0 0 0 rgba(95,212,160,0)}}
+html,body{overflow-x:hidden}.grid>*{min-width:0}
 .grid{display:grid;grid-template-columns:1fr 1fr .92fr;grid-template-rows:minmax(0,1.05fr) minmax(0,1fr);gap:12px;min-height:0}
 .card{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.018),transparent 40%),var(--ink2);border:1px solid var(--rule);
  border-radius:6px;padding:12px 14px;min-height:0;overflow:hidden;display:flex;flex-direction:column;opacity:0;transform:translateY(6px);animation:rise .6s cubic-bezier(.2,.7,.2,1) forwards}
@@ -216,10 +217,10 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--sky);outline-offset
 .gapfill{position:absolute;top:19px;height:7px;background:var(--amber);opacity:.85;transform-origin:left;animation:grow .9s .3s cubic-bezier(.2,.7,.2,1) both}
 .gapfill.dim{background:var(--mute);opacity:.45}
 @keyframes grow{from{transform:scaleX(0)}}
-.mark{position:absolute;top:4px;width:1px;height:38px;background:var(--bone)}
+.mark{position:absolute;top:4px;width:1px;height:32px;background:var(--bone)}
 .mark span{position:absolute;top:-2px;left:5px;font-size:9px;white-space:nowrap;color:var(--mute)}
 .mark.s{background:var(--amber)}.mark.s span{color:var(--amber)}
-.ticks{display:flex;justify-content:space-between;color:var(--faint);font-size:9px;margin:-4px 0 12px}
+.ticks{display:flex;justify-content:space-between;color:var(--faint);font-size:9px;margin:0 0 12px}
 .mk-foot{display:flex;gap:14px;flex-wrap:wrap;color:var(--mute);font-size:10.5px;margin-top:auto;border-top:1px solid var(--rule);padding-top:7px}
 .mk-net{display:flex;justify-content:space-between;gap:10px;color:var(--mute);font-size:10.5px;padding-top:5px}.mk-net .pos{color:var(--mint)}.mk-net .neg{color:var(--red)}
 .mk-foot b{color:var(--bone);font-weight:500}
@@ -249,7 +250,8 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--sky);outline-offset
 .dec .meta{color:var(--faint);font-size:10px;margin-top:3px}
 .pend{margin-top:8px;padding:6px 8px;border:1px dashed var(--amber-d);color:var(--amber);display:flex;justify-content:space-between;align-items:center;gap:8px}
 button{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;background:var(--amber);color:var(--ink);border:0;border-radius:2px;padding:4px 9px;cursor:pointer}
-.feed{margin-top:8px;display:grid;overflow:auto;max-height:calc(100% - 22px)}
+.feed{margin-top:8px;display:grid;overflow:auto;max-height:calc(100% - 22px);scrollbar-width:thin;scrollbar-color:var(--rule2) transparent}
+.feed::-webkit-scrollbar{width:6px}.feed::-webkit-scrollbar-track{background:transparent}.feed::-webkit-scrollbar-thumb{background:var(--rule2);border-radius:3px}
 .fi{display:grid;grid-template-columns:34px 58px 1fr auto;gap:8px;padding:4px 0;border-top:1px solid var(--rule);align-items:baseline}
 .fi .t{color:var(--faint)}.fi .p{color:var(--bone)}.fi .x{color:var(--mute);text-align:right;font-size:10px}
 .pos{color:var(--amber)}.neg{color:var(--sky)}
@@ -258,7 +260,8 @@ button{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;b
 .foot .sp{margin-left:auto}
 @media (max-width:1100px){.app{height:auto}.grid{grid-template-columns:1fr 1fr;grid-template-rows:auto}}
 @media (max-width:700px){
- .app{padding:12px 14px;height:auto}.grid{grid-template-columns:1fr}
+ .app{padding:12px 14px;height:auto}.grid{grid-template-columns:minmax(0,1fr)}.k{flex-wrap:wrap}
+ .q:after{position:fixed;left:14px;right:14px;top:auto;bottom:14px;width:auto;z-index:20}
  .mast{flex-wrap:wrap}.nav{margin-left:0;justify-content:flex-start;gap:10px}.dek{display:none}
  .card{min-height:0} .note,.split2{margin-top:10px} .big{font-size:52px}.rate{font-size:60px}.feed{max-height:260px}
  .foot code{display:block;overflow-x:auto;white-space:nowrap;max-width:100%}.foot .sp{margin-left:0}
@@ -267,7 +270,7 @@ button{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;b
 </style></head><body><div id="splash">${mark("s", "intro", 132)}<p>reading Hedera</p></div><div class="app">
 <header class="mast">
  <a class="brand" href="/dashboard" aria-label="Spread">${mark("h", "idle")}<span>spread</span></a>
- <div class="dek">Signed price gaps between SaucerSwap (Hedera) and Uniswap, sold to agents over x402. Every sale, outcome and decision is public on HCS.</div>
+ <i class="q dekq" tabindex="0" role="note" aria-label="About Spread" data-tip="Signed price gaps between SaucerSwap (Hedera) and Uniswap, sold to agents over x402. Every sale, outcome and decision is public on HCS.">i</i>
  <nav class="nav" id="nav"><span class="live" id="live">live</span></nav>
 </header>
 <main class="grid">
