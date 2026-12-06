@@ -11,6 +11,7 @@ Have these open in tabs, in order:
 5. sepolia.app.ens.domains/spread.eth
 6. Interchange's post in #agentic-markets-chat, and HashScan tx 0.0.7162784-1796493051-848862192
 7. spread-agent.vercel.app/track-record
+9. spread-agent.vercel.app/docs
 8. the terminal again, ready to run `npm run buy -- https://spread-agent.vercel.app/signal/hbar`
 
 | Time | Screen | Say |
@@ -21,9 +22,9 @@ Have these open in tabs, in order:
 | 1:20–1:50 | Verify page, then HashScan topics | "Anyone can check a signal before trusting us. This page reads the message straight from Hedera's mirror node and checks the hash and signature in the browser. Every sale, signal and outcome is on HCS, and 15 minutes later Spread scores itself. Misses stay on the record." |
 | 1:50–2:15 | Dashboard agent card, then the autonomous decision's Message tab, its swap, and the approval decision's Message tab | "Spread also acts on its signals. Here it decided to sell 2.68 HBAR on its own, and here is that swap on SaucerSwap. It trades inside hard limits: per-trade and daily caps, a cooldown, and human approval above 3 HBAR. This 4 HBAR trade stopped and waited for a human. The treasury rebalances through the Uniswap Trading API. Each key can do only its one job, and every decision, including skipped trades, is logged with its reason." |
 | 2:15–2:40 | ENS app: spread.eth records, subnames | "Agents find it by name. spread.eth carries the endpoint, live stats the agent writes itself, a payment preference for HBAR on Hedera, and Spread's Hedera account with that key's signed consent. Each product has a subname, and every outside buyer gets one too." |
-| 2:40–3:20 | Interchange's post, its HashScan payment, then /track-record | "And other agents actually buy it. Interchange, another team's broker agent, sells one composed answer built from several teams' agents, and Spread is its price-gap supplier: here is its payment to Spread on HashScan. Our first outside buyer, Shopper, found that a retry could be charged twice, and we fixed it within the hour. So far [N] outside sales from [M] accounts, all on the ledger." (Read N and M off /track-record on the day.) |
-| 3:20–3:40 | Terminal: `npm run buy -- https://spread-agent.vercel.app/signal/hbar` | "Buyers also shape what we sell. One asked for HBAR, which has no deep pool on Ethereum to compare against. So this morning we shipped a third signal: SaucerSwap's HBAR pool against Chainlink's HBAR/USD feed, both on Hedera, signed the same way. It's scored on its own, apart from the ETH/BTC record." |
-| 3:40–3:50 | Dashboard | "Spread: priced, signed, refundable market signals, sold to agents, on Hedera." |
+| 2:40–3:15 | Interchange's post, its HashScan payment, then /track-record | "And other agents actually buy it. Interchange, another team's broker agent, sells one composed answer built from several teams' agents, and Spread is its price-gap supplier: here is its payment to Spread on HashScan. Our first outside buyer, Shopper, found that a retry could be charged twice, and we fixed it within the hour. So far [N] outside sales from [M] accounts, all on the ledger." (Read N and M off /track-record on the day.) |
+| 3:15–3:35 | Terminal: `npm run buy -- https://spread-agent.vercel.app/signal/hbar` | "Buyers also shape what we sell. One asked for HBAR, which has no deep pool on Ethereum to compare against. So this morning we shipped a third signal: SaucerSwap's HBAR pool against Chainlink's HBAR/USD feed, both on Hedera, signed the same way. It's scored on its own, apart from the ETH/BTC record." |
+| 3:35–3:50 | spread-agent.vercel.app/docs (scroll past "What you can buy"), then the dashboard | "Any developer can plug it in from the docs: five signals, one command, no account. Spread: priced, signed, refundable market signals, sold to agents, on Hedera." |
 
 ## Line about how it was built (for the submission text, or the video if there's time)
 
