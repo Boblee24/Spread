@@ -182,8 +182,12 @@ app.get("/health", (c) => c.json({ ok: true }));
 
 app.get("/track-record", async (c) => {
   // Score anything that came due, so the record is current whenever someone looks.
-  await scoreDue().catch((e) => console.error("score:", (e as Error).message));
-  await scoreOracleDue().catch((e) => console.error("score oracle pairs:", (e as Error).message));
+  // Wait at most 5 s for that, so the page always answers; the 10-minute cron finishes any scoring left.
+  const scoring = (async () => {
+    await scoreDue().catch((e) => console.error("score:", (e as Error).message));
+    await scoreOracleDue().catch((e) => console.error("score oracle pairs:", (e as Error).message));
+  })();
+  await Promise.race([scoring, new Promise((r) => setTimeout(r, 5_000))]);
   const [ledger, signals, score, hbar, usdt] = await Promise.all([readTopic("ledger", 100), readTopic("signals", 100), hitRate(), hbarHitRate(), oracleHitRate("USDT/USD")]);
   const revenue = ledger.filter((m) => m.body.kind === "revenue");
   const partners = swapPartners(ledger);
