@@ -111,6 +111,7 @@ export async function dashboardData(own: Set<string>, reciprocal: Set<string>) {
     treasury: treasury ? { at: treasury.at, ...pick(treasury.body, ["action", "reason", "ethBefore", "usdcBefore", "tx"]) } : null,
     pending: decisions
       .filter((m) => m.body.status === "needs-approval" && !decisions.some((o) => o.body.approvalId === m.body.approvalId && o.body.status !== "needs-approval"))
+      .filter((m) => Date.now() - Date.parse(String(m.at)) < 30 * 60_000) // approvals expire after 30 minutes (RULES.approvalTtlMin)
       .map((m) => ({ at: m.at, ...pick(m.body, ["approvalId", "pair", "side", "sizeHbar", "edgeBps"]) })),
     feed: signals.slice(0, 14).map((m) => ({ at: m.at, ...pick(m.body, ["kind", "product", "pair", "divergenceBps", "costBps", "tradeable", "regime", "annualVolPct", "gapBps"]) })),
     sales: revenue.slice(0, 6).map((m) => ({ at: m.at, from: m.body.from, tag: tagOf(m), product: m.body.product, tx: m.body.tx })),
@@ -300,7 +301,7 @@ function market(m){
  const span=Math.max(Math.abs(g.bps)*1.35,g.costBps*1.7,25);
  const x=(b)=>((b+span)/(2*span))*100;
  const lo=Math.min(0,g.bps),hi=Math.max(0,g.bps);
- return '<div class="k"><span>'+esc(m.pair)+' · SaucerSwap vs Uniswap'+tip("The price gap between the two exchanges, in basis points (1 bp = 0.01%). It is only worth trading when it is wider than the hatched fee band. Regime is how volatile the last 2 hours were.")+'</span><span>as of <b>'+ago(g.at)+'</b> ago</span></div>'+
+ return '<div class="k"><span>'+esc(m.pair)+' · SaucerSwap vs Uniswap'+tip("The price gap between the two exchanges, in basis points (1 bp = 0.01%). It is only worth trading when it is wider than the hatched fee band. Regime is how volatile the last 2 hours were.")+'</span><span>last sold <b>'+ago(g.at)+'</b> ago</span></div>'+
  '<div class="big">'+(g.bps>0?"+":"")+fmt(g.bps,1)+'<small>bps</small></div>'+
  '<span class="verdict '+(go?"v-go":"v-no")+'">'+(go?"beats fees · tradeable":"inside fee band")+"</span>"+
  '<div class="gauge"><div class="rail"></div>'+
