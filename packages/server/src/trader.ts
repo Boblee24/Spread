@@ -3,6 +3,7 @@ import { AccountAllowanceApproveTransaction, TokenAssociateTransaction, Contract
 import { createPublicClient, defineChain, encodeFunctionData, http, parseAbi } from "viem";
 import { computeSignal, pairs, type Signal } from "./signal.js";
 import { regime } from "./regime.js";
+import { pHit } from "./calibration.js";
 import { accountId, hederaClient } from "./hedera.js";
 import { publish, readTopic } from "./hcs.js";
 // Tokens must go to the account's EVM alias: Hedera rejects transfers to the long-zero form
@@ -60,6 +61,10 @@ export type Decision = {
   costBps?: number;
   edgeBps?: number;
   confidence?: number;
+  // Logged only, not used by the policy (from 6 Dec): the calibrated chance of a hit and pHit x edge.
+  pHit?: number;
+  pHitN?: number;
+  expectedEdgeBps?: number;
   regime?: string;
   annualVolPct?: number;
   side?: Side;
@@ -118,6 +123,7 @@ export async function runTrader(opts: { size?: number; dryRun?: boolean } = {}):
     costBps: best.costBps,
     edgeBps: edge(best),
     confidence: best.confidence,
+    ...(await calibrated(best)),
   };
   if (edge(best) < RULES.minEdgeBps) return log({ ...base, reason: `best edge ${edge(best)} bps is under the ${RULES.minEdgeBps} bps minimum` });
   if (best.confidence < RULES.minConfidence) return log({ ...base, reason: `confidence ${best.confidence} is under ${RULES.minConfidence}` });
@@ -237,6 +243,13 @@ async function quote(amountIn: bigint, path: `0x${string}`[]) {
 
 const hex = (data: `0x${string}`) => Buffer.from(data.slice(2), "hex");
 const hashId = (d: Decision) => createHash("sha256").update(JSON.stringify([d.signalId, d.side, d.sizeHbar])).digest("hex").slice(0, 12);
+
+// What the calibration model expects from this signal. Recorded with the decision so the rules can later be
+// checked against it; it never changes what the trader does.
+async function calibrated(s: Signal): Promise<Pick<Decision, "pHit" | "pHitN" | "expectedEdgeBps">> {
+  const p = await pHit(s.pair, s.divergenceBps, s.costBps, s.saucerswapDepthUsd).catch(() => undefined);
+  return p ? { pHit: p.p, pHitN: p.n, expectedEdgeBps: Math.round(p.p * edge(s) * 10) / 10 } : {};
+}
 
 async function logDecision(d: Decision): Promise<Decision> {
   await publish("decisions", d);
