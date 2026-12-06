@@ -135,7 +135,11 @@ export async function scoreHbarDue(now = Date.now()): Promise<HbarOutcome[]> {
 }
 
 export async function hbarHitRate() {
-  const os = (await readTopic("outcomes", 100)).map((m) => m.body).filter((b) => b.kind === "outcome" && b.product === "hbar-oracle");
+  // Oldest outcome per signal id wins: two scoring runs at once can both publish before the mirror node shows either.
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const m of [...(await readTopic("outcomes", 100))].sort((x, y) => x.seq - y.seq))
+    if (m.body.kind === "outcome" && m.body.product === "hbar-oracle" && !byId.has(String(m.body.id))) byId.set(String(m.body.id), m.body);
+  const os = [...byId.values()];
   const hits = os.filter((o) => o.hit).length;
   return {
     scored: os.length,
