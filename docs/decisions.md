@@ -2,6 +2,17 @@
 
 Short log of why things are the way they are. Newest first.
 
+## 6 Dec: HBAR/USD and USDT/USD against an oracle
+
+- **Why an oracle, not Uniswap.** A buyer asked for HBAR, and HBAR has no deep pool on Ethereum. So the second leg is Chainlink's HBAR/USD feed, read on Hedera mainnet next to SaucerSwap's USDC/WHBAR pool. This replaces "not HBAR" from 3 Dec for this lane only; ETH/BTC still compare two DEXs.
+- **Chainlink, not Pyth.** Chainlink pushes its feed to Hedera itself, so it's one contract call with no key. Pyth's Hermes API now answers "unauthorized" without one.
+- **Addresses checked twice:** taken from Chainlink's Hedera feed registry, then read on-chain before use. Every reading checks the round is complete, the answer positive, and the feed under 24 h old, and refuses gaps over 20%.
+- **The oracle's band is in the signal.** Chainlink only updates on a 0.5% move (0.3% for USDT) or every 24 h, so a smaller gap may just be oracle lag. Each signal says `beyondOracleBand` so buyers can tell.
+- **Scored in its own lane.** Oracle outcomes carry a product tag and never count toward the ETH/BTC hit rate, so adding a pair can't flatter or hurt the old record. Only gaps wider than the pool fee are scored (15 bps HBAR, 5 bps USDT); the hit rule is the same 15-minute, half-closed test.
+- **Duplicates.** Two scoring runs at once both published an outcome for the same signal. HCS keeps both; the hit rate counts the oldest per signal.
+- **USDT/USD** is the same check on SaucerSwap's USDC/USDT0 pool: a depeg watch for agents holding stablecoins.
+- **pHit is now logged on each trader decision,** with the expected edge. Logging only: the trading rules didn't change, so we can later see whether pHit would have picked better trades.
+
 ## 4 Dec (morning): the volatility regime
 
 - **Source: the Uniswap v3 oracle.** `observe()` gives cumulative ticks, so one call returns 2 hours of 5-minute TWAPs with no API key and nothing to trust but the pool. TWAPs smooth the path, so this reads a little below tick-by-tick volatility.
