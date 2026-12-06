@@ -11,8 +11,8 @@ Have these open in tabs, in order:
 5. sepolia.app.ens.domains/spread.eth
 6. Interchange's post in #agentic-markets-chat, and HashScan tx 0.0.7162784-1796493051-848862192
 7. spread-agent.vercel.app/track-record
-9. spread-agent.vercel.app/docs
 8. the terminal again, ready to run `npm run buy -- https://spread-agent.vercel.app/signal/hbar`
+9. spread-agent.vercel.app/docs
 
 | Time | Screen | Say |
 |---|---|---|
