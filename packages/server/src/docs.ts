@@ -142,6 +142,8 @@ ${h2("What you can buy")}
 <div class="cards">
  <a class="card" href="/docs/divergence"><span class="price">0.01 HBAR</span><h3>Divergence</h3><p>The gap in basis points, whether it beats the fees, and a confidence score.</p></a>
  <a class="card" href="/docs/regime"><span class="price">0.01 HBAR</span><h3>Regime</h3><p>Calm, normal or stressed, from two hours of Uniswap's own price oracle.</p></a>
+ <a class="card" href="/docs/hbar"><span class="price">0.01 HBAR</span><h3>HBAR/USD</h3><p>SaucerSwap's HBAR pool against Chainlink's HBAR/USD oracle on Hedera.</p></a>
+ <a class="card" href="/docs/usdt"><span class="price">0.01 HBAR</span><h3>USDT/USD</h3><p>A depeg check: SaucerSwap's USDT pool against Chainlink's USDT/USD oracle.</p></a>
  <a class="card" href="/docs/brief"><span class="price">0.05 HBAR</span><h3>Brief</h3><p>Signals for every pair plus a short plain-English read from an LLM.</p></a>
 </div>
 ${h2("How to use these docs")}
@@ -317,7 +319,7 @@ ${code("verify.ts", "ts", VERIFY)}
     body: `
 ${note("ok", "<b>Safe to retry.</b> A retry gets the result you already paid for, and the new payment is never settled.")}
 ${h2("How Spread spots a retry")}
-<p>On <code>/signal/divergence</code> and <code>/signal/regime</code>, any of these counts:</p>
+<p>On <code>/signal/divergence</code>, <code>/signal/regime</code>, <code>/signal/hbar</code> and <code>/signal/usdt</code>, any of these counts:</p>
 <ul>
  <li>the same <code>PAYMENT-SIGNATURE</code> header, sent again;</li>
  <li>the same <code>Idempotency-Key</code> header with a fresh payment, scoped to path and query so one key can't buy two different things;</li>
@@ -405,6 +407,7 @@ ${h2("When it trades")}
  <li>The volatility regime isn't <code>stressed</code>.</li>
  <li>Size grows with the edge: 1 HBAR plus 0.02 HBAR per bps of edge, before caps.</li>
 </ul>
+<p>Each decision also records <code>pHit</code> and <code>expectedEdgeBps</code> (pHit × edge) from the calibration model. They're logged for review and don't change what the trader does.</p>
 ${h2("Guardrails")}
 ${fields([
   ["Per trade", "5 HBAR", "Bigger trades are refused."],

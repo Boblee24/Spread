@@ -185,7 +185,7 @@ body.ready #splash{opacity:0;visibility:hidden}
 @keyframes inTop{from{transform:translate(-120px,-14px);opacity:0}to{transform:translate(-28px,0);opacity:1}}
 @keyframes inBot{from{transform:translate(120px,14px);opacity:0}to{transform:translate(28px,0);opacity:1}}
 @keyframes write{to{stroke-dashoffset:0}}@keyframes cut{from{transform:scaleX(0)}}
-.dekq{width:15px;height:15px;font:italic 600 10px var(--serif);margin-left:2px}
+.dekq{width:15px;height:15px;font:italic 600 10px var(--serif);margin-left:-10px;align-self:center}
 .nav{margin-left:auto;display:flex;gap:24px;align-items:center;color:var(--mute);flex-wrap:wrap;justify-content:flex-end;font:500 13px var(--serif);letter-spacing:0}
 .nav .gh{border:0;display:inline-flex;color:var(--mute)}.nav .gh:hover{color:var(--bone)}
 .live{display:inline-flex;align-items:center;gap:6px;color:var(--bone)}
