@@ -27,6 +27,7 @@ import { DASHBOARD_HTML, dashboardData } from "./dashboard.js";
 import { docsPage } from "./docs.js";
 import { BRAND } from "./brand.js";
 import { notFound } from "./notfound.js";
+import { trackRecordPage, type TrackRecord } from "./track-page.js";
 
 // The Spread HTTP app. Stateless, so it runs the same locally (src/index.ts) and on Vercel (api/index.ts).
 
@@ -190,7 +191,7 @@ app.get("/track-record", async (c) => {
   const external = revenue.filter((m) => !m.body.internal && !OWN_ACCOUNTS.has(String(m.body.from)));
   const outside = external.filter((m) => !isReciprocal(m));
   const reciprocal = external.filter(isReciprocal);
-  return c.json({
+  const data = {
     sales: revenue.length,
     outsideSales: outside.length,
     outsideBuyers: [...new Set(outside.map((m) => m.body.from))],
@@ -203,7 +204,10 @@ app.get("/track-record", async (c) => {
     usdt,
     recentSales: revenue.slice(0, 20).map((m) => ({ at: m.at, from: m.body.from, internal: Boolean(m.body.internal), reciprocal: isReciprocal(m), tx: m.body.tx })),
     topics: Object.fromEntries(Object.entries(topics).map(([k, id]) => [k, { id, hashscan: hashscan(`topic/${id}`) }])),
-  });
+  };
+  // Browsers get a readable page; agents (and ?format=json) get the JSON.
+  const wantsHtml = (c.req.header("accept") ?? "").includes("text/html") && c.req.query("format") !== "json";
+  return wantsHtml ? c.html(trackRecordPage(data as TrackRecord)) : c.json(data);
 });
 
 // Scores signals whose horizon has passed and posts outcomes to HCS, then runs the hourly jobs.
