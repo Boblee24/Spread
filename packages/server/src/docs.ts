@@ -247,6 +247,17 @@ ${fields([
 ${note("info", "Scored in its own lane from 6 Dec: 15 minutes after a gap over 15 bps (the pool fee), a hit means at least half of it closed. Its hit rate is reported as <code>hbar</code> on <code>/track-record</code>, apart from the ETH/BTC record.")}`,
   },
   {
+    slug: "usdt",
+    group: "Endpoints",
+    nav: "USDT/USD",
+    title: "USDT/USD",
+    lede: "Is USDT holding its peg on Hedera?",
+    body: `
+${endpoint("/signal/usdt", "0.01 HBAR")}
+<p>A depeg check for agents holding stablecoins. It compares SaucerSwap's USDC/USDT0 pool (0.0.10418141) with Chainlink's USDT/USD feed, both read on Hedera mainnet, and returns the same fields as <a href="/docs/hbar">HBAR/USD</a>. The pool price is in USDC, taken as $1.</p>
+${note("info", "Chainlink's USDT/USD feed updates on a 0.3% move or every 24 hours, so <code>beyondOracleBand</code> is set above 30 bps. Scored in its own lane: gaps over 5 bps (the pool fee), reported as <code>usdt</code> on <code>/track-record</code>.")}`,
+  },
+  {
     slug: "brief",
     group: "Endpoints",
     nav: "Brief",

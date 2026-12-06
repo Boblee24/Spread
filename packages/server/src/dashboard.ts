@@ -350,7 +350,7 @@ function agent(d){
 
 function feed(d){
  const items=d.feed.map((s)=>{let v;
-  if(s.product==="hbar-oracle")v='<span class="'+(s.gapBps>0?"pos":"neg")+'">'+(s.gapBps>0?"+":"")+fmt(s.gapBps,1)+' bps</span> <span style="color:var(--faint)">vs oracle</span>';
+  if(s.gapBps!=null)v='<span class="'+(s.gapBps>0?"pos":"neg")+'">'+(s.gapBps>0?"+":"")+fmt(s.gapBps,1)+' bps</span> <span style="color:var(--faint)">vs oracle</span>';
   else if(s.product==="regime")v='<span class="reg" style="--c:'+(REG[s.regime]||"var(--faint)")+'">'+esc(s.regime)+"</span> "+fmt(s.annualVolPct,0)+"% vol";
   else v='<span class="'+(s.divergenceBps>0?"pos":"neg")+'">'+(s.divergenceBps>0?"+":"")+fmt(s.divergenceBps,1)+" bps</span>"+(s.costBps!=null?' <span style="color:var(--faint)">/ '+s.costBps+"</span>":"");
   return '<div class="fi"><span class="t">'+ago(s.at)+'</span><span class="p">'+esc(s.pair)+"</span><span>"+v+'</span><span class="x">'+esc(s.kind==="trial"?"trial":s.product||"divergence")+"</span></div>"}).join("");

@@ -9,7 +9,7 @@ import type { Pair } from "./prices.js";
 import { createHash } from "node:crypto";
 import { signerAddress, signId } from "./signer.js";
 import { regime } from "./regime.js";
-import { hbarHitRate, hbarOracleSignal, scoreHbarDue } from "./oracle.js";
+import { hbarHitRate, hbarOracleSignal, oracleHitRate, oracleSignal, scoreOracleDue } from "./oracle.js";
 import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { hitRate, scoreDue } from "./scorer.js";
@@ -111,6 +111,14 @@ const routes = {
     tags: ["price", "oracle", "signal", "defi", "hedera"],
     extensions: RETRY_SAFE,
   },
+  "GET /signal/usdt": {
+    accepts: { scheme: "exact", network: NETWORK, payTo: PAY_TO, price: { asset: "0.0.0", amount: PRICE } },
+    description: "Signed USDT/USD depeg check: SaucerSwap's USDC/USDT0 pool against Chainlink's USDT/USD oracle, both on Hedera mainnet, in bps.",
+    mimeType: "application/json",
+    serviceName: "Spread",
+    tags: ["price", "oracle", "stablecoin", "signal", "hedera"],
+    extensions: RETRY_SAFE,
+  },
   "GET /brief": {
     accepts: { scheme: "exact", network: NETWORK, payTo: PAY_TO, price: { asset: "0.0.0", amount: BRIEF_PRICE } },
     description: "Fresh signed signals for every pair plus a two-sentence plain-English read, written by an LLM Spread buys per call from Rhizo over x402.",
@@ -140,6 +148,7 @@ app.get("/", (c) =>
       "GET /signal/divergence?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
       "GET /signal/regime?pair=ETH/USD": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
       "GET /signal/hbar": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
+      "GET /signal/usdt": `${Number(PRICE) / 1e8} HBAR (${NETWORK})`,
       "GET /brief": `${Number(BRIEF_PRICE) / 1e8} HBAR (${NETWORK})`,
     },
     docs: `${BASE_URL}/docs`,
@@ -171,8 +180,8 @@ app.get("/health", (c) => c.json({ ok: true }));
 app.get("/track-record", async (c) => {
   // Score anything that came due, so the record is current whenever someone looks.
   await scoreDue().catch((e) => console.error("score:", (e as Error).message));
-  await scoreHbarDue().catch((e) => console.error("score hbar:", (e as Error).message));
-  const [ledger, signals, score, hbar] = await Promise.all([readTopic("ledger", 100), readTopic("signals", 100), hitRate(), hbarHitRate()]);
+  await scoreOracleDue().catch((e) => console.error("score oracle pairs:", (e as Error).message));
+  const [ledger, signals, score, hbar, usdt] = await Promise.all([readTopic("ledger", 100), readTopic("signals", 100), hitRate(), hbarHitRate(), oracleHitRate("USDT/USD")]);
   const revenue = ledger.filter((m) => m.body.kind === "revenue");
   const partners = swapPartners(ledger);
   const isReciprocal = (m: (typeof revenue)[number]) => Boolean(m.body.reciprocal) || partners.has(String(m.body.from));
@@ -189,6 +198,7 @@ app.get("/track-record", async (c) => {
     score,
     // HBAR/USD vs oracle, scored apart from the ETH/BTC record above.
     hbar,
+    usdt,
     recentSales: revenue.slice(0, 20).map((m) => ({ at: m.at, from: m.body.from, internal: Boolean(m.body.internal), reciprocal: isReciprocal(m), tx: m.body.tx })),
     topics: Object.fromEntries(Object.entries(topics).map(([k, id]) => [k, { id, hashscan: hashscan(`topic/${id}`) }])),
   });
@@ -201,7 +211,7 @@ app.post("/score", async (c) => {
   const token = process.env.SCORE_TOKEN;
   if (token && c.req.header("x-score-token") !== token) return c.json({ error: "unauthorized" }, 401);
   const scored = await scoreDue();
-  const hbarScored = await scoreHbarDue().catch((e) => ({ error: String((e as Error).message).slice(0, 200) }));
+  const hbarScored = await scoreOracleDue().catch((e) => ({ error: String((e as Error).message).slice(0, 200) }));
   // Refunds for misses (off unless REFUNDS_SINCE is set). Never for internal or swap-partner payments.
   const refunds = await refundMisses((from, ledger) => !OWN_ACCOUNTS.has(from) && !swapPartners(ledger).has(from)).catch((e) => ({
     error: String((e as Error).message).slice(0, 200),
@@ -314,7 +324,7 @@ app.get("/dashboard/data", async (c) => c.json(await dashboardData(OWN_ACCOUNTS,
 // before the payment middleware, so the fresh payment is never settled. Requests are recognised by
 // a hash of the payment header or of the key (with the path and query), kept in memory and on each
 // signal's HCS record so a different server instance can find them too.
-const REPLAYABLE = new Set(["/signal/divergence", "/signal/regime", "/signal/hbar"]);
+const REPLAYABLE = new Set(["/signal/divergence", "/signal/regime", "/signal/hbar", "/signal/usdt"]);
 const replays = new Map<string, object>();
 const payRef = (h: string) => createHash("sha256").update(h).digest("hex").slice(0, 16);
 app.use(async (c, next) => {
@@ -340,7 +350,7 @@ app.use(async (c, next) => {
 let repCache: { at: number; rep: Record<string, unknown> } | undefined;
 async function reputation() {
   if (repCache && Date.now() - repCache.at < 5 * 60_000) return repCache.rep;
-  const [s, hbar] = await Promise.all([hitRate(), hbarHitRate()]);
+  const [s, hbar, usdt] = await Promise.all([hitRate(), hbarHitRate(), oracleHitRate("USDT/USD")]);
   const rep = {
     hitRate: s.hitRate,
     hits: s.hits,
@@ -349,6 +359,7 @@ async function reputation() {
     rule: "15 minutes after each tradeable signal, Spread re-prices both pools; a hit means at least half the gap closed. Scorer v2 signals count only if a $1k round trip was profitable after impact, fees and gas",
     ...(refundsOn ? { refund: "0.01 HBAR back to outside buyers if a scored divergence signal misses (once per payment, daily cap)" } : {}),
     hbar: { hitRate: hbar.hitRate, hits: hbar.hits, scored: hbar.scored, note: "HBAR/USD vs oracle, scored separately" },
+    usdt: { hitRate: usdt.hitRate, hits: usdt.hits, scored: usdt.scored, note: "USDT/USD vs oracle, scored separately" },
     record: `${BASE_URL}/track-record`,
     outcomes: hashscan(`topic/${topics.outcomes}`),
     signer: signerAddress,
@@ -414,6 +425,17 @@ app.get("/signal/hbar", async (c) => {
     return c.json(remember(c, { signals: [s], refused: [] }));
   } catch (e) {
     return c.json(remember(c, { signals: [], refused: [{ pair: "HBAR/USD", reason: String((e as Error).message ?? e) }] }));
+  }
+});
+
+// USDT/USD: same lane as HBAR/USD (oracle.ts), a depeg check for stablecoin holders.
+app.get("/signal/usdt", async (c) => {
+  try {
+    const s = await oracleSignal("USDT/USD");
+    await publish("signals", { kind: "sold", product: "usdt-oracle", ...paid(c), ...s });
+    return c.json(remember(c, { signals: [s], refused: [] }));
+  } catch (e) {
+    return c.json(remember(c, { signals: [], refused: [{ pair: "USDT/USD", reason: String((e as Error).message ?? e) }] }));
   }
 });
 
