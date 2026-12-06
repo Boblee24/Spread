@@ -48,9 +48,10 @@ export async function scoreDue(now = Date.now()): Promise<Outcome[]> {
     .filter((s) => {
       if (!s.id || scored.has(s.id) || seen.has(s.id)) return false;
       seen.add(s.id);
+      if (!pairs.includes(s.pair)) return false; // oracle signals (HBAR, USDT) are scored in oracle.ts
       const horizon = Number(s.horizonMinutes ?? HORIZON_MIN) * 60_000;
       const eligible = s.execution ? scorableV2(s.execution) : scorable(s.pair, s.divergenceBps);
-      return pairs.includes(s.pair) && eligible && now - Date.parse(s.createdAt) >= horizon;
+      return eligible && now - Date.parse(s.createdAt) >= horizon;
     })
     .slice(0, MAX_PER_RUN);
   if (!due.length) return [];
