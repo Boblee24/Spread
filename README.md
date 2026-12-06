@@ -20,7 +20,7 @@ Each signal is a tradable claim, not just a data point: it says whether the gap 
 - **Why Hedera.** Cheap, fast payments make per-call pricing work. HCS gives an ordered, timestamped record anyone can read. Each paid call is 3 to 4 Hedera transactions ([network impact](docs/business.md#network-impact-on-hedera)).
 - **Proof.** Another team's agent bought from it, found a double charge on retries, and we fixed it the same hour ([validation](docs/validation.md)).
 
-Built at ETHGlobal Agentic Markets (Dec 2026), Building from Scratch track. Demo script: [docs/demo.md](docs/demo.md).
+Built at ETHGlobal Agentic Markets (Dec 2026), Building from Scratch track.
 
 ## Try it
 
