@@ -7,6 +7,7 @@ import { ENS_NAME, LIVE_KEYS } from "./ens.js";
 import { AGENT_ID } from "./erc8004.js";
 import { type Pair, roundTripFeeBps } from "./prices.js";
 import { pairs } from "./signal.js";
+import { refundsOn } from "./refunds.js";
 
 // The live dashboard: one public page, all of it read from HCS, the mirror node and ENS.
 // Nothing here is stored by Spread, nothing is computed for show; every number links back to
@@ -64,6 +65,9 @@ export async function dashboardData(own: Set<string>, reciprocal: Set<string>) {
             bps: num(gap.body.divergenceBps)!,
             costBps: num(gap.body.costBps) ?? roundTripFeeBps(pair as Pair),
             confidence: num(gap.body.confidence),
+            id: typeof gap.body.id === "string" ? gap.body.id : undefined,
+            ...netEdgeOf(gap.body),
+            pHit: num((gap.body.pHit as { p?: number } | undefined)?.p),
           }
         : null,
       regime: reg ? { at: reg.at, regime: String(reg.body.regime), vol: num(reg.body.annualVolPct), from: reg === regimeSold ? "sold" : "trader" } : null,
@@ -86,7 +90,12 @@ export async function dashboardData(own: Set<string>, reciprocal: Set<string>) {
   return {
     agent: { account: accountId.toString(), ens: ENS_NAME, erc8004: AGENT_ID, network, topics },
     markets,
-    score: { scored: score.scored, hits: score.hits, hitRate: score.hitRate, avgClosedPct: score.avgClosedPct, excluded: score.excludedBelowCost },
+    score: { scored: score.scored, hits: score.hits, hitRate: score.hitRate, avgClosedPct: score.avgClosedPct, excluded: score.excludedBelowCost, byScorer: score.byScorer },
+    refunds: {
+      on: refundsOn,
+      count: ledger.filter((m) => m.body.kind === "expense" && m.body.product === "refund").length,
+      hbar: ledger.filter((m) => m.body.kind === "expense" && m.body.product === "refund").reduce((a, m) => a + Number(m.body.tinybar ?? 0), 0) / 1e8,
+    },
     outcomes: outcomes
       .filter((m) => m.body.kind === "outcome")
       .slice(0, 30)
@@ -107,6 +116,13 @@ export async function dashboardData(own: Set<string>, reciprocal: Set<string>) {
     sales: revenue.slice(0, 6).map((m) => ({ at: m.at, from: m.body.from, tag: tagOf(m), product: m.body.product, tx: m.body.tx })),
     ens,
   };
+}
+
+// Net edge of a $1k and $10k round trip, if the signal carries execution quotes (since 5 Dec).
+function netEdgeOf(body: Record<string, unknown>) {
+  const sizes = (body.execution as { sizes?: { sizeUsd: number; netEdgeBps: number }[] } | undefined)?.sizes;
+  const at = (usd: number) => sizes?.find((x) => x.sizeUsd === usd)?.netEdgeBps;
+  return { net1k: at(1_000), net10k: at(10_000) };
 }
 
 const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
@@ -204,6 +220,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--sky);outline-offset
 .mark.s{background:var(--amber)}.mark.s span{color:var(--amber)}
 .ticks{display:flex;justify-content:space-between;color:var(--faint);font-size:9px;margin:-4px 0 12px}
 .mk-foot{display:flex;gap:14px;flex-wrap:wrap;color:var(--mute);font-size:10.5px;margin-top:auto;border-top:1px solid var(--rule);padding-top:7px}
+.mk-net{display:flex;justify-content:space-between;gap:10px;color:var(--mute);font-size:10.5px;padding-top:5px}.mk-net .pos{color:var(--mint)}.mk-net .neg{color:var(--red)}
 .mk-foot b{color:var(--bone);font-weight:500}
 .reg{display:inline-flex;align-items:center;gap:5px}
 .reg:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,var(--faint))}
@@ -293,7 +310,8 @@ function market(m){
   '<div class="mark s" style="left:'+x(g.bps)+'%"><span'+(g.bps<0?' style="left:auto;right:5px"':"")+'>SaucerSwap $'+fmt(g.saucerswap,0)+"</span></div>"+
  '</div><div class="ticks"><span>−'+Math.round(span)+'</span><span>fees ±'+g.costBps+' bps</span><span>+'+Math.round(span)+"</span></div>"+
  '<div class="mk-foot"><span>regime '+(r?'<b class="reg" style="--c:'+(REG[r.regime]||"var(--faint)")+'">'+esc(r.regime)+"</b>"+(r.vol!=null?" · "+fmt(r.vol,0)+"% vol":"")+' <span style="color:var(--faint)">('+ago(r.at)+")</span>":'<b style="color:var(--faint)">not measured yet</b>')+
- '</span><span>confidence <b>'+(g.confidence!=null?fmt(g.confidence,2):"–")+"</b></span></div>";
+ '</span><span>'+(g.pHit!=null?'pHit <b>'+fmt(g.pHit,2)+'</b>':'confidence <b>'+(g.confidence!=null?fmt(g.confidence,2):"–")+"</b>")+"</span></div>"+
+ (g.net1k!=null?'<div class="mk-net"><span title="What a round trip would actually return after price impact, pool fees and gas on both chains, from live Uniswap Trading API and SaucerSwap quotes. Bridging not included.">net edge $1k <b class="'+(g.net1k>0?"pos":"neg")+'">'+(g.net1k>0?"+":"")+fmt(g.net1k,1)+'</b> · $10k <b class="'+(g.net10k>0?"pos":"neg")+'">'+(g.net10k>0?"+":"")+fmt(g.net10k,1)+' bps</b></span>'+(g.id?'<a target="_blank" rel="noopener" href="/signal/'+esc(g.id)+'">verify ↗</a>':"")+"</div>":"");
 }
 
 function record(d){
@@ -303,7 +321,7 @@ function record(d){
  (S.scored?'<div class="rate">'+fmt(S.hitRate,0)+'<small>% hit rate</small></div>':'<div class="rate" style="color:var(--faint)">–</div><p class="empty">No tradeable signal has been scored yet.</p>')+
  '<div class="dots">'+dots+"</div>"+
  '<div class="legend"><span><i style="background:var(--mint)"></i>closed ≥50% in 15 min</span><span><i style="background:var(--red)"></i>miss</span><span><i style="border:1px solid var(--rule2)"></i>below fees</span></div>'+
- '<p class="note">'+S.hits+" hit"+(S.hits===1?"":"s")+" of "+S.scored+" scored"+(S.avgClosedPct!=null?" · avg gap closed "+fmt(S.avgClosedPct,1)+"%":"")+" · "+S.excluded+" below-fee gaps not counted</p>";
+ '<p class="note">'+S.hits+" hit"+(S.hits===1?"":"s")+" of "+S.scored+" scored"+(S.byScorer?" (v2 net-edge rule: "+S.byScorer.v2.hits+"/"+S.byScorer.v2.scored+")":"")+" · "+S.excluded+" below-fee gaps not counted"+(d.refunds&&d.refunds.on?" · refunds "+d.refunds.count+" ("+fmt(d.refunds.hbar,2)+" HBAR)":"")+"</p>";
 }
 
 function revenue(d){
