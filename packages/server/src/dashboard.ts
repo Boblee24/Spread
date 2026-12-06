@@ -167,7 +167,7 @@ body{background:
 body:after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--faint)}a:hover{color:var(--amber);border-color:var(--amber)}
-.app{height:100vh;display:grid;grid-template-rows:auto 1fr auto;padding:14px 22px 10px;gap:12px;max-width:1480px;margin:0 auto}
+.app{height:100vh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;padding:14px 22px 10px;gap:12px;max-width:1480px;margin:0 auto}
 .mast{display:flex;align-items:flex-end;gap:18px;border-bottom:1px solid var(--rule);padding-bottom:9px}
 .brand{display:flex;align-items:center;gap:9px;border:0;color:var(--bone)}.brand:hover{color:var(--bone)}
 .brand span{font:800 25px/1 var(--serif);letter-spacing:-.05em}
@@ -202,7 +202,9 @@ html,body{overflow-x:hidden}.grid>*{min-width:0}
 .q:hover,.q:focus{color:var(--bone);border-color:var(--mute);outline:0}
 .q:after{content:attr(data-tip);position:absolute;left:-6px;top:19px;z-index:5;width:250px;padding:8px 10px;background:#141c2d;border:1px solid var(--rule2);border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.5);
  font:400 11px/1.5 var(--serif);letter-spacing:0;text-transform:none;color:var(--bone);opacity:0;visibility:hidden;transform:translateY(-3px);transition:.15s;pointer-events:none}
-.q:hover:after,.q:focus:after{opacity:1;visibility:visible;transform:none}
+.q:after{display:none}
+#tt{position:fixed;z-index:30;max-width:260px;padding:8px 10px;background:#141c2d;border:1px solid var(--rule2);border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.5);font:400 11px/1.5 var(--serif);color:var(--bone);opacity:0;visibility:hidden;transition:opacity .15s;pointer-events:none}
+#tt.on{opacity:1;visibility:visible}
 a:focus-visible,button:focus-visible{outline:2px solid var(--sky);outline-offset:2px;border-radius:2px}
 .copy{background:transparent;color:var(--mute);border:1px solid var(--rule2);margin-left:-10px}
 .copy:hover{color:var(--bone);border-color:var(--mute)}
@@ -261,7 +263,6 @@ button{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;b
 @media (max-width:1100px){.app{height:auto}.grid{grid-template-columns:1fr 1fr;grid-template-rows:auto}}
 @media (max-width:700px){
  .app{padding:12px 14px;height:auto}.grid{grid-template-columns:minmax(0,1fr)}.k{flex-wrap:wrap}
- .q:after{position:fixed;left:14px;right:14px;top:auto;bottom:14px;width:auto;z-index:20}
  .mast{flex-wrap:wrap}.nav{margin-left:0;justify-content:flex-start;gap:10px}.dek{display:none}
  .card{min-height:0} .note,.split2{margin-top:10px} .big{font-size:52px}.rate{font-size:60px}.feed{max-height:260px}
  .foot code{display:block;overflow-x:auto;white-space:nowrap;max-width:100%}.foot .sp{margin-left:0}
@@ -287,6 +288,15 @@ button{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;b
 </footer></div>
 <script>
 const $=(id)=>document.getElementById(id);
+// One floating tooltip, placed against the window so no card can clip it.
+const tt=document.createElement("div");tt.id="tt";tt.setAttribute("role","tooltip");document.body.appendChild(tt);
+const showTip=(q)=>{tt.textContent=q.dataset.tip;tt.classList.add("on");const r=q.getBoundingClientRect(),w=tt.offsetWidth,h=tt.offsetHeight;
+ const x=Math.min(Math.max(8,r.left-6),innerWidth-w-8);let y=r.bottom+6;if(y+h>innerHeight-8)y=Math.max(8,r.top-h-6);tt.style.left=x+"px";tt.style.top=y+"px"};
+const tipOf=(e)=>e.target&&e.target.closest?e.target.closest(".q"):null;
+document.addEventListener("mouseover",(e)=>{const q=tipOf(e);q?showTip(q):document.activeElement&&document.activeElement.classList.contains("q")||tt.classList.remove("on")});
+document.addEventListener("focusin",(e)=>{const q=tipOf(e);if(q)showTip(q)});
+document.addEventListener("focusout",()=>tt.classList.remove("on"));
+addEventListener("scroll",()=>tt.classList.remove("on"),true);
 const esc=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const ago=(t)=>{if(!t)return"";const s=(Date.now()-Date.parse(t))/1000;return s<90?Math.round(s)+"s":s<5400?Math.round(s/60)+"m":s<129600?Math.round(s/3600)+"h":Math.round(s/86400)+"d"};
 const fmt=(n,d=2)=>n==null||isNaN(n)?"–":Number(n).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
