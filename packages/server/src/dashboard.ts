@@ -97,7 +97,7 @@ export async function dashboardData(own: Set<string>, reciprocal: Set<string>) {
       hbar: ledger.filter((m) => m.body.kind === "expense" && m.body.product === "refund").reduce((a, m) => a + Number(m.body.tinybar ?? 0), 0) / 1e8,
     },
     outcomes: outcomes
-      .filter((m) => m.body.kind === "outcome")
+      .filter((m) => m.body.kind === "outcome" && !m.body.product) // HBAR/USD outcomes have their own lane
       .slice(0, 30)
       .map((m) => ({ at: m.at, pair: m.body.pair, hit: Boolean(m.body.hit), closedPct: num(m.body.closedPct), counted: countsToward(m.body as unknown as Outcome), scorer: m.body.scorer === "v2" ? "v2" : "v1" })),
     revenue: { outside: split("outside"), internal: split("internal"), reciprocal: split("reciprocal") },

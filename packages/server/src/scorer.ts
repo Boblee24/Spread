@@ -90,7 +90,7 @@ export async function scoreDue(now = Date.now()): Promise<Outcome[]> {
 }
 
 export async function hitRate() {
-  const all = (await readTopic("outcomes", 100)).map((m) => m.body as unknown as Outcome).filter((o) => o.kind === "outcome");
+  const all = (await readTopic("outcomes", 100)).map((m) => m.body as unknown as Outcome).filter((o) => o.kind === "outcome" && !(o as { product?: string }).product); // HBAR/USD has its own lane (oracle.ts)
   // Outcomes scored before the fee rule stay on HCS but don't count toward the hit rate.
   const outcomes = all.filter(countsToward);
   const hits = outcomes.filter((o) => o.hit).length;

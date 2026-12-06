@@ -9,7 +9,7 @@ import type { Pair } from "./prices.js";
 import { createHash } from "node:crypto";
 import { signerAddress, signId } from "./signer.js";
 import { regime } from "./regime.js";
-import { hbarOracleSignal } from "./oracle.js";
+import { hbarHitRate, hbarOracleSignal, scoreHbarDue } from "./oracle.js";
 import { hashCode, publish, readTopic, topics } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { hitRate, scoreDue } from "./scorer.js";
@@ -171,7 +171,8 @@ app.get("/health", (c) => c.json({ ok: true }));
 app.get("/track-record", async (c) => {
   // Score anything that came due, so the record is current whenever someone looks.
   await scoreDue().catch((e) => console.error("score:", (e as Error).message));
-  const [ledger, signals, score] = await Promise.all([readTopic("ledger", 100), readTopic("signals", 100), hitRate()]);
+  await scoreHbarDue().catch((e) => console.error("score hbar:", (e as Error).message));
+  const [ledger, signals, score, hbar] = await Promise.all([readTopic("ledger", 100), readTopic("signals", 100), hitRate(), hbarHitRate()]);
   const revenue = ledger.filter((m) => m.body.kind === "revenue");
   const partners = swapPartners(ledger);
   const isReciprocal = (m: (typeof revenue)[number]) => Boolean(m.body.reciprocal) || partners.has(String(m.body.from));
@@ -186,6 +187,8 @@ app.get("/track-record", async (c) => {
     reciprocalSales: reciprocal.length,
     signalsPublished: signals.length,
     score,
+    // HBAR/USD vs oracle, scored apart from the ETH/BTC record above.
+    hbar,
     recentSales: revenue.slice(0, 20).map((m) => ({ at: m.at, from: m.body.from, internal: Boolean(m.body.internal), reciprocal: isReciprocal(m), tx: m.body.tx })),
     topics: Object.fromEntries(Object.entries(topics).map(([k, id]) => [k, { id, hashscan: hashscan(`topic/${id}`) }])),
   });
@@ -198,6 +201,7 @@ app.post("/score", async (c) => {
   const token = process.env.SCORE_TOKEN;
   if (token && c.req.header("x-score-token") !== token) return c.json({ error: "unauthorized" }, 401);
   const scored = await scoreDue();
+  const hbarScored = await scoreHbarDue().catch((e) => ({ error: String((e as Error).message).slice(0, 200) }));
   // Refunds for misses (off unless REFUNDS_SINCE is set). Never for internal or swap-partner payments.
   const refunds = await refundMisses((from, ledger) => !OWN_ACCOUNTS.has(from) && !swapPartners(ledger).has(from)).catch((e) => ({
     error: String((e as Error).message).slice(0, 200),
@@ -222,7 +226,7 @@ app.post("/score", async (c) => {
   const [treasury, trader] = "tx" in ens ? await Promise.all([rebalance().catch(fail), runTrader().catch(fail)]) : [skipped, skipped];
   // Then name new buyers under buyers.spread.eth (after the other Sepolia jobs, so nonces don't clash).
   const buyers = "tx" in ens ? await readTopic("ledger", 100).then((l) => syncBuyers(outsideBuyers(l))).catch(fail) : skipped;
-  return c.json({ scored, refunds, ens, treasury, trader, buyers });
+  return c.json({ scored, hbarScored, refunds, ens, treasury, trader, buyers });
 });
 
 // For spread.eth: refunds as a share of outside signal sales since refunds were switched on.
@@ -336,7 +340,7 @@ app.use(async (c, next) => {
 let repCache: { at: number; rep: Record<string, unknown> } | undefined;
 async function reputation() {
   if (repCache && Date.now() - repCache.at < 5 * 60_000) return repCache.rep;
-  const s = await hitRate();
+  const [s, hbar] = await Promise.all([hitRate(), hbarHitRate()]);
   const rep = {
     hitRate: s.hitRate,
     hits: s.hits,
@@ -344,6 +348,7 @@ async function reputation() {
     byScorer: s.byScorer,
     rule: "15 minutes after each tradeable signal, Spread re-prices both pools; a hit means at least half the gap closed. Scorer v2 signals count only if a $1k round trip was profitable after impact, fees and gas",
     ...(refundsOn ? { refund: "0.01 HBAR back to outside buyers if a scored divergence signal misses (once per payment, daily cap)" } : {}),
+    hbar: { hitRate: hbar.hitRate, hits: hbar.hits, scored: hbar.scored, note: "HBAR/USD vs oracle, scored separately" },
     record: `${BASE_URL}/track-record`,
     outcomes: hashscan(`topic/${topics.outcomes}`),
     signer: signerAddress,

@@ -2,6 +2,7 @@ import { findInTopic, MIRROR, topics, type TopicMessage } from "./hcs.js";
 import { hashscan } from "./hedera.js";
 import { BASE_URL } from "./erc8004.js";
 import { eligibleForScoring } from "./scorer.js";
+import { HBAR_HORIZON_MIN, HBAR_MIN_GAP_BPS, hbarScorable } from "./oracle.js";
 import { signerAddress } from "./signer.js";
 import { HORIZON_MIN } from "./signal.js";
 import type { Pair } from "./prices.js";
@@ -24,7 +25,12 @@ function view(m: TopicMessage) {
 async function outcomeFor(s: Body, now = Date.now()) {
   const o = await findInTopic("outcomes", (m) => m.body.kind === "outcome" && m.body.id === s.id, 3);
   if (o) return { status: "scored" as const, outcome: o.body, outcomeAt: o.at };
-  if (s.product === "regime" || s.divergenceBps === undefined) return { status: "not scored" as const, reason: s.product === "hbar-oracle" ? "HBAR/USD oracle signals are not scored yet" : "regime readings are not scored" };
+  if (s.product === "hbar-oracle") {
+    if (!hbarScorable(Number(s.gapBps))) return { status: "not scored" as const, reason: `gap was under ${HBAR_MIN_GAP_BPS} bps (the pool fee)` };
+    const due = Date.parse(String(s.createdAt)) + HBAR_HORIZON_MIN * 60_000;
+    return now < due ? { status: "pending" as const, scoredAfter: new Date(due).toISOString() } : { status: "due" as const, reason: "waiting for the next scoring run (every 10 minutes)" };
+  }
+  if (s.product === "regime" || s.divergenceBps === undefined) return { status: "not scored" as const, reason: "regime readings are not scored" };
   if (!eligibleForScoring(s as Parameters<typeof eligibleForScoring>[0]))
     return { status: "not scored" as const, reason: s.execution ? "a $1k round trip was not profitable after costs (scorer v2)" : "gap was below round-trip fees (scorer v1)" };
   const due = Date.parse(String(s.createdAt)) + Number(s.horizonMinutes ?? HORIZON_MIN) * 60_000;

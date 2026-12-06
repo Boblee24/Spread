@@ -146,7 +146,7 @@ When a scored divergence signal misses, Spread can pay the buyer back (0.01 HBAR
 
 ## HBAR/USD vs oracle
 
-`GET /signal/hbar` (0.01 HBAR, signed the same way) compares SaucerSwap's USDC/HBAR pool (0.0.3964804) with Chainlink's HBAR/USD feed, both read on Hedera mainnet. HBAR has no deep pool on Ethereum, so the second leg is an oracle, not a DEX. A buyer asked for it on 6 Dec. The feed only updates on a 0.5% move or every 24 hours, so `beyondOracleBand` flags gaps bigger than that. Not scored yet, so it isn't in the track record.
+`GET /signal/hbar` (0.01 HBAR, signed the same way) compares SaucerSwap's USDC/HBAR pool (0.0.3964804) with Chainlink's HBAR/USD feed, both read on Hedera mainnet. HBAR has no deep pool on Ethereum, so the second leg is an oracle, not a DEX. A buyer asked for it on 6 Dec. The feed only updates on a 0.5% move or every 24 hours, so `beyondOracleBand` flags gaps bigger than that. It is scored in its own lane: 15 minutes after a gap over 15 bps (the pool fee), a hit means at least half of it closed. Its outcomes carry `product: "hbar-oracle"` and its hit rate is reported as `hbar` on `/track-record`, never mixed into the ETH/BTC record.
 
 ## Volatility regime
 

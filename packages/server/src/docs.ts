@@ -244,7 +244,7 @@ ${fields([
   ["oracleUpdatedAt", "string", "When Chainlink last updated. The feed moves on a 0.5% change or every 24 hours."],
   ["beyondOracleBand", "boolean", "True if the gap is bigger than the feed's 0.5% update threshold. Smaller gaps can be oracle lag."],
 ])}
-${note("info", "New on 6 Dec and not scored yet, so it isn't part of the track record.")}`,
+${note("info", "Scored in its own lane from 6 Dec: 15 minutes after a gap over 15 bps (the pool fee), a hit means at least half of it closed. Its hit rate is reported as <code>hbar</code> on <code>/track-record</code>, apart from the ETH/BTC record.")}`,
   },
   {
     slug: "brief",
